@@ -126,36 +126,48 @@ const canonicalizeRequires = (value: string, scope: PrefixScope): string =>
     })
     .join(" ");
 
-/** The namespaces in scope, as a chain from an element up to the root: each link holds only its own element's
- *  declarations, and a prefix is looked up the chain, the nearest declaration winning (third counter-review of
- *  29/11/2026: copying the parent's map for every declaring element cost its size each time — 63 s for a 603 KB part).
- *  A lookup walks at most `MAX_XML_DEPTH` links. */
-class ScopeLink implements PrefixScope {
+/** The namespaces in scope of an element. A small scope is ONE flat map (one lookup, the common case: a part declares
+ *  a handful of namespaces at its root); past `FLAT_SCOPE_MAX` entries a declaring element adds a LINK holding only its
+ *  own declarations, looked up the chain, the nearest declaration winning (third counter-review of 29/11/2026: copying
+ *  the parent's whole map at every declaring element cost its size each time — 63 s for a 603 KB part of 10 × 900
+ *  declarations). A copy then costs at most `FLAT_SCOPE_MAX` entries, a lookup at most `MAX_XML_DEPTH` links. */
+class Scope implements PrefixScope {
   constructor(
-    private readonly own: ReadonlyMap<string, string>,
-    private readonly parent: PrefixScope,
+    readonly own: ReadonlyMap<string, string>,
+    private readonly parent: Scope | undefined,
+    readonly size: number,
   ) {}
 
   get(prefix: string): string | undefined {
-    return this.own.get(prefix) ?? this.parent.get(prefix);
+    for (let link: Scope | undefined = this; link; link = link.parent) {
+      const uri = link.own.get(prefix);
+      if (uri !== undefined) return uri;
+    }
+    return undefined;
   }
 }
 
-const EMPTY_SCOPE: PrefixScope = { get: () => undefined };
+/** The largest scope copied whole into a declaring element (starting value: real parts declare at most a few dozen
+ *  namespaces; the copy then costs no more than the declarations themselves). */
+const FLAT_SCOPE_MAX = 64;
 
-/** The scope in force inside an element: a new link holding the namespaces its own `xmlns` attributes declare, or
- *  `scope` itself when none. */
-const withNamespaceDeclarations = (
-  attributeEntries: readonly (readonly [string, string])[],
-  scope: PrefixScope,
-): PrefixScope => {
+const EMPTY_SCOPE = new Scope(new Map(), undefined, 0);
+
+/** The scope in force inside an element: `scope` plus the namespaces its own `xmlns` attributes declare (`scope`
+ *  itself when none) — flat while small, a link past `FLAT_SCOPE_MAX`. A scope of at most `FLAT_SCOPE_MAX` entries
+ *  is always flat (no parent), so the copy reads its one map. */
+const withNamespaceDeclarations = (attributeEntries: readonly (readonly [string, string])[], scope: Scope): Scope => {
   let own: Map<string, string> | undefined;
   for (const [name, value] of attributeEntries) {
     if (name !== "xmlns" && !name.startsWith("xmlns:")) continue;
     own ??= new Map();
     own.set(name === "xmlns" ? "" : name.slice("xmlns:".length), value);
   }
-  return own ? new ScopeLink(own, scope) : scope;
+  if (!own) return scope;
+  if (scope.size + own.size > FLAT_SCOPE_MAX) return new Scope(own, scope, scope.size + own.size);
+  const flat = new Map(scope.own);
+  for (const [prefix, uri] of own) flat.set(prefix, uri);
+  return new Scope(flat, undefined, flat.size);
 };
 
 const canonicalizeAttributes = (
@@ -170,7 +182,7 @@ const canonicalizeAttributes = (
     ]),
   );
 
-const canonicalize = (nodes: readonly XNode[], scope: PrefixScope): XNode[] =>
+const canonicalize = (nodes: readonly XNode[], scope: Scope): XNode[] =>
   nodes.flatMap((node): XNode[] => {
     if ("#text" in node) return [node];
     const tag = qualifiedNameOf(node);
