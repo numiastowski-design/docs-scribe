@@ -61,6 +61,12 @@ import {
 import { createBulletReader } from "./source-structure-pptx";
 import { addHeading } from "./structure-counts";
 import { resolveTarget } from "../extractor/ooxml/package";
+import {
+  imageOnlyFallback,
+  POWERPOINT_TEXT_TAGS,
+  POWERPOINT_UNDERSTOOD,
+  renderedBranch,
+} from "../extractor/markup-compat";
 import { chartReadOf, type ChartRead } from "./source-reading-chart";
 import { smartArtPieces, smartArtRelIds } from "./source-reading-smartart";
 import { placeRowCells, tableWithheld, type CoveredRange, type GridRow, type LayoutCell } from "./source-reading-table";
@@ -168,18 +174,23 @@ const GROUP_PROPERTIES = new Set(["p:nvGrpSpPr", "p:grpSpPr", "p:extLst"]);
 
 /** A slide's STRUCTURAL element count: every element counts, a group counts
  *  itself then its members, an `mc:AlternateContent` counts once, as the
- *  larger of its two variants — the same ranking as `countElements` in
+ *  larger of the branch PowerPoint renders and the image-only Fallback it may
+ *  give way to — the same ranking as `countElements` in
  *  `pptx-reader/shapes.ts`, reimplemented here rather than imported (this
- *  reading's independence from the extractor, `core/import-boundaries.test.ts`). */
+ *  reading's independence from the extractor, `source-reading-independence.test.ts`).
+ *  Which branch is rendered is NOT a rule of this reading but ECMA-376 Part 3's
+ *  (Markup Compatibility, AlternateContent), so it is the page's own function
+ *  (`extractor/markup-compat.ts`, 29/11/2026): a copy could only drift and count
+ *  as lost the words of a branch the page rightly did not publish. */
 const countElements = (tree: N): number => {
   let count = 0;
   for (const element of kidsOf(tree)) {
     const tag = tagOf(element);
     if (tag === "" || tag === "#text" || GROUP_PROPERTIES.has(tag)) continue;
     if (tag === "mc:AlternateContent") {
-      const choice = first(element, "mc:Choice");
-      const fallback = first(element, "mc:Fallback");
-      count += Math.max(choice ? countElements(choice) : 0, fallback ? countElements(fallback) : 0);
+      const branch = renderedBranch(element, POWERPOINT_UNDERSTOOD);
+      const fallback = branch ? imageOnlyFallback(element, branch, POWERPOINT_TEXT_TAGS) : undefined;
+      count += Math.max(branch ? countElements(branch) : 0, fallback ? countElements(fallback) : 0);
       continue;
     }
     count++;
@@ -214,10 +225,11 @@ export interface PptxSourceReading {
  * The source words, read independently: each VISIBLE slide's `p:sp` text
  * bodies, `p:graphicFrame` tables (every cell not absorbed by a merge) and
  * charts (their part: titles, series names, categories, values), groups
- * walked into, the first `mc:Choice` of an `mc:AlternateContent`. Left out,
+ * walked into, the branch of an `mc:AlternateContent` PowerPoint renders (the
+ * first `mc:Choice` whose `Requires` it understands, else the `mc:Fallback`). Left out,
  * each a decision of the lot (MIKSUDOC « Spécification fonctionnelle » §9.3, STATUS decisions
  * (2), (9), (10), (11)), not a tolerance: hidden slides and hidden shapes
- * (`hidden` on `p:cNvPr`), `mc:Fallback`, speaker notes, alt text, layouts
+ * (`hidden` on `p:cNvPr`), the `mc:AlternateContent` branch not rendered, speaker notes, alt text, layouts
  * and masters, a merged-away cell, OLE/other
  * frames (never walked, matching `extractor/pptx.ts`'s markers standing for
  * them instead; a SmartArt frame's words ARE expected, source-reading-smartart.ts). See the app's `conservation/no-word-lost.test.ts` for the fixture-level
@@ -406,8 +418,9 @@ export const readPptxSource = async (bytes: Uint8Array, limits?: ReaderLimits): 
       for (const el of kidsOf(t)) {
         const tag = tagOf(el);
         if (tag === "mc:AlternateContent") {
-          const choice = first(el, "mc:Choice");
-          if (choice) await walk(choice, topLevel);
+          // The branch PowerPoint renders (`countElements`): an image-only Fallback holds no word to expect.
+          const branch = renderedBranch(el, POWERPOINT_UNDERSTOOD);
+          if (branch) await walk(branch, topLevel);
           continue;
         }
         if (hidden(el)) continue;
