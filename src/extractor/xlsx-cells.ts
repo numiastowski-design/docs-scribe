@@ -379,6 +379,10 @@ const readCellValue = (cellNode: XNode, workbook: SharedStringsAndStyles): CellV
     const is = findChild(cellNode, "is");
     return is ? { t: "s", v: readRichText(is) } : undefined;
   }
+  // A formula cell (`<f>`, ECMA-376 Part 1 §18.3.1.40) publishes its CACHED value (`<v>`, §18.3.1.96), never a
+  // recalculation. Limit (M4, kept 29/11/2026): a cache a tool left stale is published as written. Measured on
+  // 29/11/2026: 0 stale caches in 2 734 formula cells of 13 workbooks recalculated with LibreOffice; the tools that do
+  // not recalculate write no value at all, which `formulasWithoutValue` reports.
   const valueNode = findChild(cellNode, "v");
   if (valueNode === undefined) return undefined;
   const raw = textContentOf(valueNode);
