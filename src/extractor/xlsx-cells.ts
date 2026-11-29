@@ -8,12 +8,12 @@
  *  (`xlsx-parts.ts`).
  *  Called by: `extractor/xlsx.ts`, `extractor/xlsx-parts.ts` (cell references), `tools/bench/render.ts`. */
 
-import { DAY_MS } from "../lib/clock";
 import { isXsdTrue } from "../lib/ooxml-bool";
 import { externalLinkTarget } from "../lib/external-link-target";
 import { ReaderError } from "doc-ir";
 import { type OpcPackage, readOrFlag, findRelationshipOfKind } from "./ooxml/package";
 import { conditionalNumberFormatOf, dxfFormatCodesOf } from "./xlsx-conditional-formats";
+import { serialOfIsoDate } from "./xlsx-number-format";
 import {
   attributeOf,
   findChild,
@@ -247,31 +247,6 @@ const readRichText = (node: XNode): string => {
   return unescapeXstring(text);
 };
 
-// eslint-disable-next-line sonarjs/regex-complexity -- ISO date and time shape: flat optional groups with fixed digit counts
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?)?(?:Z)?$/;
-
-/** An ISO 8601 date-time (§18.17.4.1) as a serial. The 1900 system keeps
- *  Excel's fictitious 1900-02-29 (serial 60, §18.17.4.1): serials below
- *  61 are one less than the day count from 1899-12-30. `undefined` when the
- *  text is not the date form we read. */
-const serialOf = (iso: string, date1904: boolean): number | undefined => {
-  const match = ISO_DATE.exec(iso.trim());
-  if (!match) return undefined;
-  const seconds = Number(match[6] ?? "0");
-  const utc =
-    Date.UTC(
-      Number(match[1]),
-      Number(match[2]) - 1,
-      Number(match[3]),
-      Number(match[4] ?? "0"),
-      Number(match[5] ?? "0"),
-    ) +
-    seconds * 1000;
-  if (date1904) return (utc - Date.UTC(1904, 0, 1)) / DAY_MS;
-  const serial = (utc - Date.UTC(1899, 11, 30)) / DAY_MS;
-  return serial < 61 ? serial - 1 : serial;
-};
-
 /** The workbook's own number-format codes by id: a file may redefine a built-in id, and its own code then wins. */
 const customFormatsOf = (styles: XNode): Map<number, string> => {
   const custom = new Map<number, string>();
@@ -408,7 +383,7 @@ const readCellValue = (cellNode: XNode, workbook: SharedStringsAndStyles): CellV
       return raw.length === 0 ? undefined : { t: "e", v: raw };
     case "d": {
       if (raw.length === 0) return undefined;
-      const serial = serialOf(raw, workbook.date1904);
+      const serial = serialOfIsoDate(raw, workbook.date1904);
       // A date form we do not read stays visible as written, never dropped.
       return serial === undefined ? { t: "s", v: raw } : { t: "n", v: serial };
     }

@@ -15,7 +15,8 @@ const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 
-/** A1 `[DBNum1]0` (5), A2 `0,.00` (1234567), A3 `mm-dd-yy` (0), A4 `#,##0.00` (1234.5). */
+/** A1 `[DBNum1]0` (5), A2 `0,.00` (1234567), A3 `mm-dd-yy` (0), A4 `#,##0.00` (1234.5), A5 an ISO date cell (`t="d"`)
+ *  under `[DBNum1]0`. */
 const workbook = async (): Promise<Uint8Array> => {
   const zip = new JSZip();
   zip.file(
@@ -48,6 +49,7 @@ const workbook = async (): Promise<Uint8Array> => {
       '<row r="2"><c r="A2" s="1"><v>1234567</v></c><c r="B2" t="inlineStr"><is><t>two</t></is></c></row>' +
       '<row r="3"><c r="A3" s="2"><v>0</v></c></row>' +
       '<row r="4"><c r="A4" s="3"><v>1234.5</v></c></row>' +
+      '<row r="5"><c r="A5" s="0" t="d"><v>2026-01-31</v></c><c r="B5" t="inlineStr"><is><t>five</t></is></c></row>' +
       "</sheetData></worksheet>",
   );
   return new Uint8Array(await zip.generateAsync({ type: "uint8array" }));
@@ -57,15 +59,16 @@ describe("M1 (29/11) — a number format code we do not write publishes an empty
   it("the two unsupported codes give empty cells and one notice for the sheet; the others are unchanged", async () => {
     const { doc, notices } = await extractXlsx(await workbook(), "en", PAGE_SIZED_LIMITS);
     const page = JSON.stringify(doc);
+    expect(page).not.toContain("46053");
     // Failure value: « 5 » and « 1234567 » published as their stored values, no notice.
     expect(page).not.toContain('"5"');
     expect(page).not.toContain("1234567");
     expect(page).toContain('"0"');
     expect(page).toContain("1,234.50");
-    expect(notices).toContainEqual({ kind: "number-format-unsupported", sheet: "S", count: 2 });
+    expect(notices).toContainEqual({ kind: "number-format-unsupported", sheet: "S", count: 3 });
   });
 
-  it("the word-loss reading does not expect the two emptied cells", async () => {
+  it("the word-loss reading does not expect the emptied cells, a date cell included", async () => {
     const source = await readXlsxConservationSource(await workbook(), PAGE_SIZED_LIMITS);
     if (!isDeclaredFormatSource(source)) throw new Error("expected a declared-format source");
     expect((source.numericCells ?? []).map((cell) => cell.ref)).toEqual(["S!A3", "S!A4"]);

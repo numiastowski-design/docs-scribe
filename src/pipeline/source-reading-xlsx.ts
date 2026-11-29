@@ -104,7 +104,7 @@
  *  the app's `conservation/no-word-lost.test.ts` imports `readXlsxSource`. */
 
 import { type ReaderLimits } from "doc-ir";
-import { writeNumberCell } from "../extractor/xlsx-number-format";
+import { serialOfIsoDate, writeNumberCell } from "../extractor/xlsx-number-format";
 import { NO_CAP } from "doc-ir/internal";
 import {
   addChartTable,
@@ -369,15 +369,23 @@ const hiddenByFormat = (cell: N, styles: XlsxStyles): boolean => {
   const code = formatCodeOf(cell, styles);
   if (code === undefined) return false;
   const t = attrOf(cell, "t");
-  if (t === "d") return codeHides(code, "positive");
+  if (t === "d") {
+    // The same number the page writes (`serialOfIsoDate`) and the same decision as for a number below (M1, 29/11/2026).
+    // Limit: the 1900 date system is assumed (this reading does not read `workbookPr@date1904`); only a date between
+    // 1900 and 1904 under a code whose sections differ could be judged otherwise.
+    const v = first(cell, "v");
+    const serial = v === undefined ? undefined : serialOfIsoDate(textOf(v), false);
+    const outcome = serial === undefined ? undefined : writeNumberCell(serial, code, false);
+    if (outcome !== undefined && "unwritten" in outcome && outcome.unwritten === "code") return true;
+    return codeHides(code, "positive");
+  }
   if (t === undefined || t === "n") {
     const v = first(cell, "v");
     const value = v === undefined ? NaN : Number(textOf(v));
     if (!Number.isFinite(value)) return false;
     // M1 (29/11/2026): a code outside what the formatter writes publishes the cell empty, counted on the page
     // (`number-format-unsupported`). Whether the code is ours is the formatter's own answer — the one module this
-    // reading shares for numbers (`source-reading-independence.test.ts`), asked for presence, never for text. Limit: a
-    // `t="d"` cell under such a code is still expected (its serial is not computed here).
+    // reading shares for numbers (`source-reading-independence.test.ts`), asked for presence, never for text.
     const outcome = writeNumberCell(value, code, false);
     if ("unwritten" in outcome && outcome.unwritten === "code") return true;
     return codeHides(code, value < 0 ? "negative" : value === 0 ? "zero" : "positive");

@@ -925,6 +925,32 @@ export function formatNumberCell(
   return writeTokens(tokens, value, signed, date1904, language);
 }
 
+// eslint-disable-next-line sonarjs/regex-complexity -- ISO date and time shape: flat optional groups with fixed digit counts
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?)?(?:Z)?$/;
+
+/** An ISO 8601 date-time (§18.17.4.1) as a serial. The 1900 system keeps
+ *  Excel's fictitious 1900-02-29 (serial 60, §18.17.4.1): serials below
+ *  61 are one less than the day count from 1899-12-30. `undefined` when the
+ *  text is not the date form we read. Here, beside the formatter, so that the page (`xlsx-cells.ts`) and the word-loss
+ *  reading (`pipeline/source-reading-xlsx.ts`) turn a `t="d"` cell into the same number (M1, 29/11/2026). */
+export const serialOfIsoDate = (iso: string, date1904: boolean): number | undefined => {
+  const match = ISO_DATE.exec(iso.trim());
+  if (!match) return undefined;
+  const seconds = Number(match[6] ?? "0");
+  const utc =
+    Date.UTC(
+      Number(match[1]),
+      Number(match[2]) - 1,
+      Number(match[3]),
+      Number(match[4] ?? "0"),
+      Number(match[5] ?? "0"),
+    ) +
+    seconds * 1000;
+  if (date1904) return (utc - Date.UTC(1904, 0, 1)) / DAY_MS;
+  const serial = (utc - Date.UTC(1899, 11, 30)) / DAY_MS;
+  return serial < 61 ? serial - 1 : serial;
+};
+
 /** What `writeNumberCell` answers: the cell's text, or why there is none — `code`: the section that writes this value is
  *  outside what we write, whatever the value (M1, 29/11/2026: the cell is published empty and counted); `value`: the
  *  code is ours but cannot show this value (a date before day 1, a condition no section meets, a number too large to
