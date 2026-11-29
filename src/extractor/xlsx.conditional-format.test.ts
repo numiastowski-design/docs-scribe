@@ -1,0 +1,138 @@
+/**
+ * M3 (29/11/2026): a conditional format that changes a cell's NUMBER FORMAT changes its text. A `cfRule type="cellIs"`
+ * with constant operands is evaluated (ECMA-376 Part 1 §18.3.1.10 cfRule, §18.3.1.18 conditionalFormatting, §18.18.15
+ * ST_ConditionalFormattingOperator, §18.8.14 dxf); any rule we cannot evaluate that could change the format leaves the
+ * cell's own format. Crafted workbooks: the rule is under test.
+ */
+import JSZip from "jszip";
+import { describe, expect, it } from "vitest";
+
+import { extractXlsx } from "./xlsx";
+import { PAGE_SIZED_LIMITS } from "./page-caps.test.support";
+
+const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+
+/** dxf 0: `0.00" big"`; dxf 1: `0" small"`; dxf 2: a fill colour only. Every cell uses cellXfs 0 (`0.0`). */
+const STYLES =
+  `${DECL}<styleSheet xmlns="${MAIN}"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>` +
+  '<cellXfs count="1"><xf numFmtId="164"/></cellXfs><dxfs count="3">' +
+  '<dxf><numFmt numFmtId="200" formatCode="0.00&quot; big&quot;"/></dxf>' +
+  '<dxf><numFmt numFmtId="201" formatCode="0&quot; small&quot;"/></dxf>' +
+  '<dxf><fill><patternFill><bgColor rgb="FFFF0000"/></patternFill></fill></dxf></dxfs></styleSheet>';
+
+/** One sheet, A1..An holding `values`, with the conditional formatting `cf` (worksheet children after sheetData). */
+const workbook = async (values: readonly number[], cf: string): Promise<Uint8Array> => {
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    `${DECL}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>`,
+  );
+  zip.file(
+    "_rels/.rels",
+    `${DECL}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+  );
+  zip.file(
+    "xl/workbook.xml",
+    `${DECL}<workbook xmlns="${MAIN}" xmlns:r="${REL}"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+  );
+  zip.file(
+    "xl/_rels/workbook.xml.rels",
+    `${DECL}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${REL}/styles" Target="styles.xml"/></Relationships>`,
+  );
+  zip.file("xl/styles.xml", STYLES);
+  const rows = values.map((v, i) => `<row r="${i + 1}"><c r="A${i + 1}" s="0"><v>${v}</v></c></row>`).join("");
+  zip.file(
+    "xl/worksheets/sheet1.xml",
+    `${DECL}<worksheet xmlns="${MAIN}"><sheetData>${rows}</sheetData>${cf}</worksheet>`,
+  );
+  return new Uint8Array(await zip.generateAsync({ type: "uint8array" }));
+};
+
+/** The published texts of column A, top to bottom. */
+const texts = async (values: readonly number[], cf: string): Promise<string[]> => {
+  const { doc } = await extractXlsx(await workbook(values, cf), "en", PAGE_SIZED_LIMITS);
+  const found: string[] = [];
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) node.forEach(walk);
+    else if (node !== null && typeof node === "object") {
+      const record = node as Record<string, unknown>;
+      if (typeof record["text"] === "string") found.push(record["text"]);
+      Object.values(record).forEach(walk);
+    }
+  };
+  walk(doc.blocks);
+  return found.filter((t) => t !== "S");
+};
+
+const rule = (attributes: string, formulas: readonly string[] = []): string =>
+  `<cfRule ${attributes}>${formulas.map((f) => `<formula>${f}</formula>`).join("")}</cfRule>`;
+const block = (sqref: string, ...rules: string[]): string =>
+  `<conditionalFormatting sqref="${sqref}">${rules.join("")}</conditionalFormatting>`;
+
+describe("M3 (29/11) — a cellIs conditional format with a number format changes the cell's text", () => {
+  it("greaterThan a constant: the matching cells take the rule's number format, the others keep their own", async () => {
+    const cf = block("A1:A3", rule('type="cellIs" dxfId="0" priority="1" operator="greaterThan"', ["10"]));
+    // Failure value: ["5.0", "10.0", "12.5"] (conditional formats never read).
+    expect(await texts([5, 10, 12.5], cf)).toEqual(["5.0", "10.0", "12.50 big"]);
+  });
+
+  it("every operator, constants only", async () => {
+    const cases: [string, string[], number, boolean][] = [
+      ["lessThan", ["3"], 2, true],
+      ["lessThanOrEqual", ["3"], 3, true],
+      ["equal", ["3"], 3, true],
+      ["notEqual", ["3"], 3, false],
+      ["greaterThanOrEqual", ["3"], 3, true],
+      ["greaterThan", ["3"], 3, false],
+      ["between", ["1", "3"], 3, true],
+      ["notBetween", ["1", "3"], 4, true],
+    ];
+    for (const [operator, formulas, value, matches] of cases) {
+      const cf = block("A1", rule(`type="cellIs" dxfId="1" priority="1" operator="${operator}"`, formulas));
+      expect(await texts([value], cf), operator).toEqual([matches ? `${value} small` : value.toFixed(1)]);
+    }
+  });
+
+  it("by priority: the higher-priority true rule's format wins; stopIfTrue stops the rules below", async () => {
+    const both = block(
+      "A1",
+      rule('type="cellIs" dxfId="1" priority="2" operator="greaterThan"', ["0"]),
+      rule('type="cellIs" dxfId="0" priority="1" operator="greaterThan"', ["0"]),
+    );
+    expect(await texts([7], both)).toEqual(["7.00 big"]);
+    const stopped = block(
+      "A1",
+      rule('type="cellIs" dxfId="2" priority="1" stopIfTrue="1" operator="greaterThan"', ["0"]),
+      rule('type="cellIs" dxfId="0" priority="2" operator="greaterThan"', ["0"]),
+    );
+    expect(await texts([7], stopped)).toEqual(["7.0"]);
+  });
+
+  it("not evaluated: a formula operand, an expression rule above, or a colour-only stop of unknown truth keeps the cell's own format", async () => {
+    const formulaOperand = block("A1", rule('type="cellIs" dxfId="0" priority="1" operator="greaterThan"', ["$B$1"]));
+    expect(await texts([7], formulaOperand)).toEqual(["7.0"]);
+    const expressionAbove = block(
+      "A1",
+      rule('type="expression" dxfId="1" priority="1"', ["MOD(A1,2)=1"]),
+      rule('type="cellIs" dxfId="0" priority="2" operator="greaterThan"', ["0"]),
+    );
+    expect(await texts([7], expressionAbove)).toEqual(["7.0"]);
+    const unknownStop = block(
+      "A1",
+      rule('type="top10" dxfId="2" priority="1" stopIfTrue="1" rank="1"'),
+      rule('type="cellIs" dxfId="0" priority="2" operator="greaterThan"', ["0"]),
+    );
+    expect(await texts([7], unknownStop)).toEqual(["7.0"]);
+  });
+
+  it("a colour-only rule of any type, without stopIfTrue, changes no text and blocks nothing", async () => {
+    const cf = block(
+      "A1",
+      rule('type="dataBar" priority="1"'),
+      rule('type="cellIs" dxfId="0" priority="2" operator="greaterThan"', ["0"]),
+    );
+    expect(await texts([7], cf)).toEqual(["7.00 big"]);
+  });
+});

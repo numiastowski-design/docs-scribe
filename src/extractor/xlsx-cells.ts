@@ -13,6 +13,7 @@ import { isXsdTrue } from "../lib/ooxml-bool";
 import { externalLinkTarget } from "../lib/external-link-target";
 import { ReaderError } from "doc-ir";
 import { type OpcPackage, readOrFlag, findRelationshipOfKind } from "./ooxml/package";
+import { conditionalNumberFormatOf, dxfFormatCodesOf } from "./xlsx-conditional-formats";
 import {
   attributeOf,
   findChild,
@@ -113,6 +114,9 @@ export interface SharedStringsAndStyles {
   readonly sharedRuns: (RunWeight[] | undefined)[];
   /** `xl/styles.xml` is declared but unreadable: no cell has a format (raw values), said by the caller. */
   readonly isStylesPartUnreadable: boolean;
+  /** The number format code of each differential format (`dxfs`), for conditional formatting
+   *  (`xlsx-conditional-formats.ts`). Absent: no conditional format changes a number. */
+  readonly dxfFormatCodes?: readonly (string | undefined)[];
 }
 
 /** ECMA-376 Part 1 §18.8.30 (numFmt): the built-in formats the standard
@@ -345,6 +349,7 @@ export async function readSharedStringsAndStyles(
     cellXfsIsBold: styleBold,
     sharedRuns,
     isStylesPartUnreadable: stylesUnreadable,
+    dxfFormatCodes: styles ? dxfFormatCodesOf(styles) : [],
   };
 }
 
@@ -580,6 +585,23 @@ const sheetRefOf = (sheetXml: XNode, extent: CellRange | undefined): CellRange |
   };
 };
 
+/** A numeric cell takes the number format its conditional formatting gives it (M3, 29/11/2026,
+ *  `xlsx-conditional-formats.ts`); built-in id 14 then no longer applies. */
+const applyConditionalNumberFormats = (
+  sheetXml: XNode,
+  workbook: SharedStringsAndStyles,
+  cells: Map<string, WorksheetCell>,
+): void => {
+  const formatOf = conditionalNumberFormatOf(sheetXml, workbook.dxfFormatCodes ?? []);
+  if (formatOf === undefined) return;
+  for (const [reference, cell] of cells) {
+    if (cell.value.t !== "n") continue;
+    const address = parseCellReference(reference);
+    const code = address ? formatOf(address.rowIndex, address.columnIndex, cell.value.v) : undefined;
+    if (code !== undefined) cells.set(reference, { ...cell, formatCode: code, isBuiltinNumFmt14: false });
+  }
+};
+
 /** One worksheet part's cells. `sheetXml`: the part as the caller already
  *  parsed it (one inflate per part). */
 export async function readWorksheetCells(
@@ -595,6 +617,7 @@ export async function readWorksheetCells(
     extent: createExtentTracker(),
   };
   readRows(sheetXml, workbook, accumulator);
+  applyConditionalNumberFormats(sheetXml, workbook, accumulator.cells);
   const hiddenCols = hiddenColsOf(sheetXml);
   const merges = mergesOf(sheetXml);
   const hyperlinks = await hyperlinksOf(opcPackage, sheetPartPath, sheetXml);
