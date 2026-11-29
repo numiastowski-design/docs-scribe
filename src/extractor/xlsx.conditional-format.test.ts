@@ -195,3 +195,20 @@ describe("review 29/11, nit (c) — the word-loss reading applies the same condi
     expect((source.numericCells ?? []).map((cell) => cell.ref)).toEqual(["S!A2"]);
   });
 });
+
+describe("counter-review 29/11, test gap — past the conditional-format bounds, the page counts every numeric cell as unread", () => {
+  it("1 001 rules (past MAX_CONDITIONAL_RULES) with a number format over two numbers: they keep their format, count 2", async () => {
+    const rules = Array.from({ length: 1_001 }, (_, i) =>
+      rule(`type="cellIs" dxfId="0" priority="${i + 1}" operator="greaterThan"`, ["0"]),
+    );
+    const { doc, notices } = await extractXlsx(
+      await workbook([1, 2], block("A1:A2", ...rules)),
+      "en",
+      PAGE_SIZED_LIMITS,
+    );
+    expect(JSON.stringify(doc)).toContain('"1.0"');
+    expect(notices.filter((n) => n.kind === "conditional-format-unread")).toEqual([
+      { kind: "conditional-format-unread", sheet: "S", count: 2 },
+    ]);
+  });
+});
