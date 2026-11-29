@@ -654,7 +654,7 @@ const walkAlternate = (env: ReadEnv, state: WalkState, element: XNode, { levels,
   const startHidden = state.hiddenShapes;
   const before = state.shapes.length;
   if (branch) walkElements(env, state, childNodesOf(branch), levels, group);
-  // M16 (02/10/2026): a Choice PowerPoint renders but this
+  // M16 (02/10/2026; kept (product decision, 29/11/2026: the picture goes through the same image checks as any image)): a Choice PowerPoint renders but this
   // reader cannot read leaves its Fallback to be read ONLY if that
   // carries no text — the same object, drawn as images. The variants
   // count ONCE toward `elementCount`: the Fallback's ranks replace the

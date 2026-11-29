@@ -99,7 +99,7 @@ const carries = (node: XNode, tags: ReadonlySet<string>): boolean =>
   });
 
 /** The `mc:Fallback` to read INSTEAD of a rendered `mc:Choice` this reader
- *  could not read (M16, 02/10/2026): published if and only if it
+ *  could not read (M16, 02/10/2026; kept (product decision, 29/11/2026: the picture goes through the same image checks as any image)): published if and only if it
  *  carries NO text (`textTags`: no `w:t`, `a:t`, text box…) — then it is the
  *  same object Office draws, as images. A Fallback with text is never
  *  published (the trap: it stands for content Office does not show), and

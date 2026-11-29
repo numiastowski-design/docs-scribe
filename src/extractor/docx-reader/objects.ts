@@ -302,7 +302,7 @@ export const chooseAlternateContentBranch = (alternate: XNode): XNode | undefine
   renderedBranch(alternate, WORD_UNDERSTOOD);
 
 /** The Fallback to read when the Choice `chooseAlternateContentBranch` gave this reader
- *  yielded NOTHING: only an image-only one (02/10/2026 — the picture of the
+ *  yielded NOTHING: only an image-only one (M16, 02/10/2026; kept (product decision, 29/11/2026: the picture goes through the same image checks as any image) — the picture of the
  *  object Word draws, e.g. an extended chart). A Fallback
  *  carrying text is never read; the caller asks only after an empty Choice,
  *  so the two branches never come out together. */
