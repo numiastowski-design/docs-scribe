@@ -63,30 +63,45 @@ const timed = async (run: () => Promise<unknown>): Promise<number> => {
   await run();
   return performance.now() - t;
 };
+/** The faster of two runs: a ratio of two such times stays put under a loaded machine, where an absolute bound did not
+ *  (both cases below failed only under the full suite, fourth counter-review of 29/11/2026). */
+const best = async (run: () => Promise<unknown>): Promise<number> => Math.min(await timed(run), await timed(run));
+
+const spanningDeck = (n: number): Promise<Uint8Array> => {
+  const grid = `<a:tblGrid>${'<a:gridCol w="1"/>'.repeat(n)}</a:tblGrid>`;
+  const cell = (t: string, attrs: string): string =>
+    `<a:tc${attrs}><a:txBody><a:bodyPr/><a:p><a:r><a:t>${t}</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>`;
+  const rowOne = `<a:tr h="1">${Array.from({ length: n }, (_, c) => cell(`s${c}`, ` gridSpan="${n}" rowSpan="2"`)).join("")}</a:tr>`;
+  const rowTwo = `<a:tr h="1">${cell("last", "")}</a:tr>`;
+  return deckOf(frame(`<a:tbl><a:tblPr/>${grid}${rowOne}${rowTwo}</a:tbl>`));
+};
+
+const footnoteChain = (n: number, increasing: boolean): Promise<Uint8Array> => {
+  const note = (k: number): string =>
+    `<w:footnote w:id="${k + 1}"><w:p><w:r><w:t>note${k + 1}</w:t></w:r>${k > 0 ? `<w:r><w:footnoteReference w:id="${k}"/></w:r>` : ""}</w:p></w:footnote>`;
+  const order = Array.from({ length: n }, (_, k) => k);
+  const notes = (increasing ? order : order.reverse()).map(note).join("");
+  return docxOf(`<w:p><w:r><w:t>body</w:t></w:r><w:r><w:footnoteReference w:id="${n}"/></w:r></w:p>`, notes);
+};
 
 describe("control readings: cost bounded on hostile tables and notes", () => {
-  it("PowerPoint: 4 000 columns, each cell gridSpan=4000 rowSpan=2, under 1 s (7.7 s before)", async () => {
-    const n = 4000;
-    const grid = `<a:tblGrid>${'<a:gridCol w="1"/>'.repeat(n)}</a:tblGrid>`;
-    const cell = (t: string, attrs: string): string =>
-      `<a:tc${attrs}><a:txBody><a:bodyPr/><a:p><a:r><a:t>${t}</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>`;
-    const rowOne = `<a:tr h="1">${Array.from({ length: n }, (_, c) => cell(`s${c}`, ` gridSpan="${n}" rowSpan="2"`)).join("")}</a:tr>`;
-    const rowTwo = `<a:tr h="1">${cell("last", "")}</a:tr>`;
-    const bytes = await deckOf(frame(`<a:tbl><a:tblPr/>${grid}${rowOne}${rowTwo}</a:tbl>`));
-    expect(await timed(() => readPptxConservationSource(bytes, "en"))).toBeLessThan(1000);
+  it("PowerPoint: spanning cells cost linearly — 4 000 columns take less than 8× 1 000 (quadratic: 17×, 7.7 s before)", async () => {
+    const small = await spanningDeck(1000);
+    const large = await spanningDeck(4000);
+    await readPptxConservationSource(small, "en"); // warm-up
+    const ratio =
+      (await best(() => readPptxConservationSource(large, "en"))) /
+      (await best(() => readPptxConservationSource(small, "en")));
+    expect(ratio).toBeLessThan(8);
   });
 
-  it("Word: a chain of 4 000 footnotes each calling the previous one, listed in increasing order, under 1 s (7.8 s before)", async () => {
-    const n = 4000;
-    const notes = Array.from(
-      { length: n },
-      (_, k) =>
-        `<w:footnote w:id="${k + 1}"><w:p><w:r><w:t>note${k + 1}</w:t></w:r>${k > 0 ? `<w:r><w:footnoteReference w:id="${k}"/></w:r>` : ""}</w:p></w:footnote>`,
-    ).join("");
-    const bytes = await docxOf(
-      `<w:p><w:r><w:t>body</w:t></w:r><w:r><w:footnoteReference w:id="${n}"/></w:r></w:p>`,
-      notes,
-    );
-    expect(await timed(() => readDocxConservationSource(bytes))).toBeLessThan(1000);
+  it("Word: 4 000 footnotes listed in increasing order cost less than 3× the calling order (49× before: 7.8 s vs 160 ms)", async () => {
+    const hostile = await footnoteChain(4000, true);
+    const friendly = await footnoteChain(4000, false);
+    await readDocxConservationSource(friendly); // warm-up
+    const ratio =
+      (await best(() => readDocxConservationSource(hostile))) /
+      (await best(() => readDocxConservationSource(friendly)));
+    expect(ratio).toBeLessThan(3);
   });
 });
