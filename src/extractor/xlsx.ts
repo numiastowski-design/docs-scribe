@@ -24,7 +24,7 @@ import { chartToIr, readChartOrWithheld } from "./pptx-reader/chart";
 import { sheetChartResolver, type ChartResolver } from "./xlsx-chart-reference";
 import { IMAGE_MAX_TOTAL_BYTES, readUnlessDamaged, type OpcPackage } from "./ooxml/package";
 import { attributeOf, findChild, type XNode } from "./ooxml/xml";
-import { selectBuiltinNumFmt14, formatNumberCell, isHiddenTextFormatCode } from "./xlsx-number-format";
+import { selectBuiltinNumFmt14, isHiddenTextFormatCode, writeNumberCell } from "./xlsx-number-format";
 import { keptLinesOf, tableOfKept, type KeptLines } from "./sheet-grid";
 import { publishWorkbook, type SheetBody, type SheetSource } from "./sheet-workbook";
 import { drawingPartsOf, readWorkbookSheets, readDeclaredHeaderRows, type WorkbookSheet } from "./xlsx-parts";
@@ -54,7 +54,12 @@ const writeBooleanWord = (value: boolean, language: PageLanguage): string => {
  *  ID (`cell.isBuiltinNumFmt14`), never by the literal code string: we write it as the short date of the document's
  *  language (`xlsx-number-format.ts#selectBuiltinNumFmt14`). Numbers, dates and booleans are written in that language
  *  (`language`). */
-const writeCellText = (cell: WorksheetCell, date1904: boolean, language: PageLanguage): string => {
+const writeCellText = (
+  cell: WorksheetCell,
+  date1904: boolean,
+  language: PageLanguage,
+  onCodeNotOurs?: () => void,
+): string => {
   const { value, formatCode: format } = cell;
   // LIMIT (written 06/11/2026), TRUNCATED TEXT: we publish the WHOLE value of a text cell, even where a spreadsheet
   // application would clip it on screen. Chosen bias: ugly and visible rather than wrong and invisible; cutting it would
@@ -69,7 +74,14 @@ const writeCellText = (cell: WorksheetCell, date1904: boolean, language: PageLan
       return writeBooleanWord(value.v, language);
     case "n": {
       const code = cell.isBuiltinNumFmt14 ? selectBuiltinNumFmt14(language) : format;
-      return formatNumberCell(value.v, code, date1904, language) ?? String(value.v);
+      // M1 (29/11/2026): a code outside what we write publishes the cell EMPTY (never the stored number, which is not what
+      // the sheet shows) and is counted (`number-format-unsupported`); a code we write that cannot show this value keeps
+      // the stored number, as before (`xlsx-number-format.ts#writeNumberCell`).
+      const outcome = writeNumberCell(value.v, code, date1904, language);
+      if ("text" in outcome) return outcome.text;
+      if (outcome.unwritten === "value") return String(value.v);
+      onCodeNotOurs?.();
+      return "";
     }
     case "s":
       // A text cell under a hide-in-place format (`;;;`) is written empty: publishing it raw would expose what the
@@ -93,12 +105,16 @@ export interface KeptGrid extends KeptLines {
   filledCells: readonly (readonly [number, number])[];
   textAt: (rowIndex: number, colIndex: number) => string;
   boldAt: (rowIndex: number, colIndex: number) => boolean;
+  /** Cells of the visible rows and columns published empty because their number format code is outside what we write
+   *  (M1, 29/11/2026). */
+  codeNotOursCells: number;
 }
 
 export const keptGridOf = (sheet: WorksheetCells, date1904: boolean, language: PageLanguage): KeptGrid => {
   // row → column → text: numeric keys, no cell reference string built per lookup.
   const texts = new Map<number, Map<number, string>>();
   const filled: [number, number][] = [];
+  let codeNotOursCells = 0;
   // row → bold columns: numeric keys like `texts` (a whole bold sheet would otherwise build one string per cell).
   const bold = new Map<number, Set<number>>();
   for (const [cellReference, cell] of sheet.cells) {
@@ -106,7 +122,7 @@ export const keptGridOf = (sheet: WorksheetCells, date1904: boolean, language: P
     if (!address) continue; // reached by a cell stored without `r` past row 9,999,999 or column ZZZ: `formatCellReference` writes a key `parseCellReference` refuses
     // A cell in a hidden row or column is dropped whatever it shows, and never formatted.
     if (sheet.hiddenRows.has(address.rowIndex) || isColumnHidden(sheet, address.columnIndex)) continue;
-    const text = writeCellText(cell, date1904, language);
+    const text = writeCellText(cell, date1904, language, () => codeNotOursCells++);
     if (text.length === 0) continue;
     let row = texts.get(address.rowIndex);
     if (row === undefined) texts.set(address.rowIndex, (row = new Map<number, string>()));
@@ -128,6 +144,7 @@ export const keptGridOf = (sheet: WorksheetCells, date1904: boolean, language: P
     filledCells: filled,
     textAt: (rowIndex, colIndex) => texts.get(rowIndex)?.get(colIndex) ?? "",
     boldAt: (rowIndex, colIndex) => bold.get(rowIndex)?.has(colIndex) ?? false,
+    codeNotOursCells,
   };
 };
 
@@ -387,9 +404,15 @@ export const extractXlsx = async (
                 (formulaCell) =>
                   grid.keptRowSet.has(formulaCell.rowIndex) && grid.keptColSet.has(formulaCell.columnIndex),
               ).length;
-              return visibleNoValue > 0
-                ? [{ kind: "formula-cells-empty", sheet: cutNoticeName(sheetInfo.name), count: visibleNoValue }]
-                : [];
+              const sheetName = cutNoticeName(sheetInfo.name);
+              return [
+                ...(visibleNoValue > 0
+                  ? [{ kind: "formula-cells-empty" as const, sheet: sheetName, count: visibleNoValue }]
+                  : []),
+                ...(grid.codeNotOursCells > 0
+                  ? [{ kind: "number-format-unsupported" as const, sheet: sheetName, count: grid.codeNotOursCells }]
+                  : []),
+              ];
             },
           },
           // ONE walk of the drawings for charts AND pictures: each drawing part is inflated once.

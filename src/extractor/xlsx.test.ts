@@ -14,12 +14,12 @@ import { cellText } from "./span-single-first";
 import { extractXlsx } from "./xlsx";
 import { anchoredPictureWorkbook } from "./xlsx-anchored-picture.test.support";
 import { readDeclaredHeaderRows, readWorkbookSheets } from "./xlsx-parts";
-import { formatNumberCell } from "./xlsx-number-format";
+import { writeNumberCell } from "./xlsx-number-format";
 
 // A pass-through spy: which cells the extractor bothers to format.
 vi.mock("./xlsx-number-format", async (importOriginal) => {
   const original = await importOriginal<typeof import("./xlsx-number-format")>();
-  return { ...original, formatNumberCell: vi.fn(original.formatNumberCell) };
+  return { ...original, writeNumberCell: vi.fn(original.writeNumberCell) };
 });
 
 // Real fixture from the golden corpus (MIKSUDOC « Spécification fonctionnelle » §8 item 4: "un classeur
@@ -147,11 +147,11 @@ describe("extractXlsx — hidden cells are never formatted (review finding 12)",
         rawSheetDataXml: `<row r="1">${number(0, 0, 11)}${number(0, 1, 22)}</row><row r="2" hidden="1">${number(1, 0, 33)}</row>`,
       },
     ]);
-    vi.mocked(formatNumberCell).mockClear();
+    vi.mocked(writeNumberCell).mockClear();
     const { doc } = await extractXlsx(bytes, undefined, PAGE_SIZED_LIMITS);
-    expect(vi.mocked(formatNumberCell).mock.calls.map((call) => call[0])).toContain(11);
-    expect(vi.mocked(formatNumberCell).mock.calls.map((call) => call[0])).not.toContain(22);
-    expect(vi.mocked(formatNumberCell).mock.calls.map((call) => call[0])).not.toContain(33);
+    expect(vi.mocked(writeNumberCell).mock.calls.map((call) => call[0])).toContain(11);
+    expect(vi.mocked(writeNumberCell).mock.calls.map((call) => call[0])).not.toContain(22);
+    expect(vi.mocked(writeNumberCell).mock.calls.map((call) => call[0])).not.toContain(33);
     expect(doc.blocks).toHaveLength(1);
   });
 });

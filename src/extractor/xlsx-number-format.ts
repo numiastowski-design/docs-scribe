@@ -925,6 +925,87 @@ export function formatNumberCell(
   return writeTokens(tokens, value, signed, date1904, language);
 }
 
+/** What `writeNumberCell` answers: the cell's text, or why there is none — `code`: the section that writes this value is
+ *  outside what we write, whatever the value (M1, 29/11/2026: the cell is published empty and counted); `value`: the
+ *  code is ours but cannot show this value (a date before day 1, a condition no section meets, a number too large to
+ *  count…: the raw value stays, as before). */
+export type NumberCellOutcome = { readonly text: string } | { readonly unwritten: "code" | "value" };
+
+/** Whether a digit mask (`writeNumber`'s own checks on the mask alone) is one we do not write. */
+const isMaskNotOurs = (signedMask: string): boolean => {
+  const scale = countTrailingCommas(signedMask);
+  const mask = scale === 0 ? signedMask : signedMask.slice(0, -scale);
+  if (/,(?![#0])/.test(mask)) return true;
+  if (mask.includes(",") && mask.includes("?")) return true;
+  const dot = mask.indexOf(".");
+  const decimals = dot === -1 ? 0 : mask.length - dot - 1;
+  if (dot !== -1 && !/^[#0?]+$/.test(mask.slice(dot + 1))) return true;
+  return decimals > MAX_DECIMALS;
+};
+
+/** Whether the tokens of a section are a SHAPE we do not write — the checks of `writeTokens`, `writeDateTime`,
+ *  `writeSplitIntegerMask`, `writeScientific` and `writeNumber` that read the code alone, never the value. Kept beside
+ *  them: a check added there that reads only the code belongs here too (the property test of
+ *  `xlsx-number-format.outcome.test.ts` bites when a one-section code is called « code » yet writes a value). */
+const isShapeNotOurs = (tokens: readonly Token[]): boolean => {
+  if (tokens.every((token) => token.kind === "locale")) return true;
+  if (tokens.some((token) => token.kind === "date" || TIME_KINDS.has(token.kind))) {
+    const subsecondDigits =
+      tokens.find((token): token is Extract<Token, { kind: "subsecond" }> => token.kind === "subsecond")?.digits ?? 0;
+    return (
+      subsecondDigits > 3 ||
+      tokens.some((token) => token.kind === "mask" || token.kind === "percent" || token.kind === "exponent")
+    );
+  }
+  if (tokens.every((token) => token.kind === "literal" || token.kind === "locale")) return false;
+  if (tokens.some((token) => token.kind === "literal" && token.isBare === true)) return true;
+  const masks = tokens.filter((token) => token.kind === "mask");
+  if (masks.length > 1) {
+    const isSplitShape = tokens.every(
+      (token) =>
+        token.kind === "locale" || token.kind === "literal" || (token.kind === "mask" && /^[#0?]+$/.test(token.text)),
+    );
+    return !isSplitShape || isMaskNotOurs(masks.map((token) => token.text).join(""));
+  }
+  if (masks.length !== 1) return true;
+  const hasExponent = tokens.some((token) => token.kind === "exponent");
+  const hasPercent = tokens.some((token) => token.kind === "percent");
+  if (hasExponent && hasPercent) return true;
+  if (hasExponent) {
+    const mask = masks[0]!.text;
+    const dot = mask.indexOf(".");
+    return !/^[#0]+(\.0*)?$/.test(mask) || (dot === -1 ? 0 : mask.length - dot - 1) > MAX_DECIMALS;
+  }
+  return isMaskNotOurs(masks[0]!.text);
+};
+
+/** Why `formatNumberCell` wrote nothing for this value: `code` when the code, or the section that would write this
+ *  value, is outside what we write; `value` otherwise. Follows `formatNumberCell`'s own path. */
+const whyUnwritten = (value: number, code: string): "code" | "value" => {
+  const parsed = parseCode(code);
+  if (parsed === undefined) return "code";
+  const index = selectSection(parsed.sections, value);
+  if (index === -1) return "value";
+  const section = parsed.sections[index]!;
+  if (/^\[\$-F800\]/i.test(section)) return "value";
+  if (parsed.tokens[index] === null) parsed.tokens[index] = tokenize(section);
+  const tokens = parsed.tokens[index];
+  return tokens === undefined || isShapeNotOurs(tokens) ? "code" : "value";
+};
+
+/** The cell's text through `formatNumberCell` — identical whenever it writes one — or why there is none
+ *  (`NumberCellOutcome`). */
+export const writeNumberCell = (
+  value: number,
+  code: string | undefined,
+  date1904: boolean,
+  language: PageLanguage = "en",
+): NumberCellOutcome => {
+  const text = formatNumberCell(value, code, date1904, language);
+  if (text !== undefined) return { text };
+  return { unwritten: code === undefined ? "value" : whyUnwritten(value, code) };
+};
+
 /** The text of a number written by the tokens of its section; `value` is the stored number, `signed` the number the section shows (unsigned when the section carries its own minus). */
 const writeTokens = (
   tokens: readonly Token[],
