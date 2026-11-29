@@ -1,4 +1,4 @@
-/** The STRUCTURE of a sheet for the structure control (`docs/CONCEPTION-CONTROLE-STRUCTURE.md` section 3.3), shared by the workbook and the Google Sheet
+/** The STRUCTURE of a sheet for the structure control (the design notes), shared by the workbook and the Google Sheet
  *  readings: a sheet that has a tab publishes ONE table (an addition of the page, `added.tables`) whose rows are the kept rows and whose cells are
  *  the kept rows times the columns that show a text, less the cells a merge covers AND less the cells the single-first-cell rule absorbs
  *  (`absorbedCells`, the independent MIRROR of `extractor/span-single-first.ts`, with its own reading of the declared header rows,

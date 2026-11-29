@@ -6,7 +6,7 @@
  * way back to Forge's webpack (removing `app.package` from `manifest.yml`), which rewrites
  * `import.meta.url` and a destructuring `const { x } = import.meta`; any other use, such as
  * `import.meta.resolve(...)`, becomes `({})` and prints « Critical dependency: Accessing import.meta
- * directly is unsupported » on every deploy (`docs/PLATFORM-STATUS.md` §28). That warning came from
+ * directly is unsupported » on every deploy (a platform fact observed on the target wiki). That warning came from
  * `pdfjs-module.ts` (deleted, see git history) (since removed with pdf.js) alone and hid any new one behind it.
  *
  * This is a text check, not a bundle: it does not run webpack. The rewrite itself was measured once with

@@ -10,9 +10,11 @@
  *  NOT here: which cell carries which code (`xlsx-cells.ts`), the detection of the document language (`xlsx.ts`), nor
  *  where the page language comes from (the connection's `pageLanguage`).
  *  Called by: `extractor/xlsx.ts`, `extractor/pptx-reader/chart.ts`, `pipeline/source-reading-chart.ts`,
- *  `tools/bench/render.ts`. */
+ *  the consumer's measuring tools. */
 
 import { DAY_MS } from "../lib/clock";
+import { isXsdTrue } from "../lib/ooxml-bool";
+import { attributeOf, findChild, type XNode } from "./ooxml/xml";
 import type { PageLanguage } from "doc-ir";
 
 type Token =
@@ -924,6 +926,121 @@ export function formatNumberCell(
   if (tokens === undefined) return undefined;
   return writeTokens(tokens, value, signed, date1904, language);
 }
+
+// eslint-disable-next-line sonarjs/regex-complexity -- ISO date and time shape: flat optional groups with fixed digit counts
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?)?(?:Z)?$/;
+
+/** An ISO 8601 date-time (§18.17.4.1) as a serial. The 1900 system keeps
+ *  Excel's fictitious 1900-02-29 (serial 60, §18.17.4.1): serials below
+ *  61 are one less than the day count from 1899-12-30. `undefined` when the
+ *  text is not the date form we read. Here, beside the formatter, so that the page (`xlsx-cells.ts`) and the word-loss
+ *  reading (`pipeline/source-reading-xlsx.ts`) turn a `t="d"` cell into the same number (M1, 29/11/2026). */
+/** The workbook's date system (ECMA-376 Part 1 §18.2.28 `workbookPr@date1904`): serials count from 1904-01-01 when
+ *  true. One reading for the page (`xlsx-cells.ts`) and the word-loss reading (`pipeline/source-reading-xlsx.ts`), so a
+ *  date cell gets the same number, and the same decision, on both sides. */
+export const isDate1904Workbook = (workbook: XNode | undefined): boolean => {
+  const workbookPr = workbook ? findChild(workbook, "workbookPr") : undefined;
+  return isXsdTrue(workbookPr ? attributeOf(workbookPr, "date1904") : undefined);
+};
+
+export const serialOfIsoDate = (iso: string, date1904: boolean): number | undefined => {
+  const match = ISO_DATE.exec(iso.trim());
+  if (!match) return undefined;
+  const seconds = Number(match[6] ?? "0");
+  const utc =
+    Date.UTC(
+      Number(match[1]),
+      Number(match[2]) - 1,
+      Number(match[3]),
+      Number(match[4] ?? "0"),
+      Number(match[5] ?? "0"),
+    ) +
+    seconds * 1000;
+  if (date1904) return (utc - Date.UTC(1904, 0, 1)) / DAY_MS;
+  const serial = (utc - Date.UTC(1899, 11, 30)) / DAY_MS;
+  return serial < 61 ? serial - 1 : serial;
+};
+
+/** What `writeNumberCell` answers: the cell's text, or why there is none — `code`: the section that writes this value is
+ *  outside what we write, whatever the value (M1, 29/11/2026: the cell is published empty and counted); `value`: the
+ *  code is ours but cannot show this value (a date before day 1, a condition no section meets, a number too large to
+ *  count…: the raw value stays, as before). */
+export type NumberCellOutcome = { readonly text: string } | { readonly unwritten: "code" | "value" };
+
+/** Whether a digit mask (`writeNumber`'s own checks on the mask alone) is one we do not write. */
+const isMaskNotOurs = (signedMask: string): boolean => {
+  const scale = countTrailingCommas(signedMask);
+  const mask = scale === 0 ? signedMask : signedMask.slice(0, -scale);
+  if (/,(?![#0])/.test(mask)) return true;
+  if (mask.includes(",") && mask.includes("?")) return true;
+  const dot = mask.indexOf(".");
+  const decimals = dot === -1 ? 0 : mask.length - dot - 1;
+  if (dot !== -1 && !/^[#0?]+$/.test(mask.slice(dot + 1))) return true;
+  return decimals > MAX_DECIMALS;
+};
+
+/** Whether the tokens of a section are a SHAPE we do not write — the checks of `writeTokens`, `writeDateTime`,
+ *  `writeSplitIntegerMask`, `writeScientific` and `writeNumber` that read the code alone, never the value. Kept beside
+ *  them: a check added there that reads only the code belongs here too (the property test of
+ *  `xlsx-number-format.outcome.test.ts` bites when a one-section code is called « code » yet writes a value). */
+const isShapeNotOurs = (tokens: readonly Token[]): boolean => {
+  if (tokens.every((token) => token.kind === "locale")) return true;
+  if (tokens.some((token) => token.kind === "date" || TIME_KINDS.has(token.kind))) {
+    const subsecondDigits =
+      tokens.find((token): token is Extract<Token, { kind: "subsecond" }> => token.kind === "subsecond")?.digits ?? 0;
+    return (
+      subsecondDigits > 3 ||
+      tokens.some((token) => token.kind === "mask" || token.kind === "percent" || token.kind === "exponent")
+    );
+  }
+  if (tokens.every((token) => token.kind === "literal" || token.kind === "locale")) return false;
+  if (tokens.some((token) => token.kind === "literal" && token.isBare === true)) return true;
+  const masks = tokens.filter((token) => token.kind === "mask");
+  if (masks.length > 1) {
+    const isSplitShape = tokens.every(
+      (token) =>
+        token.kind === "locale" || token.kind === "literal" || (token.kind === "mask" && /^[#0?]+$/.test(token.text)),
+    );
+    return !isSplitShape || isMaskNotOurs(masks.map((token) => token.text).join(""));
+  }
+  if (masks.length !== 1) return true;
+  const hasExponent = tokens.some((token) => token.kind === "exponent");
+  const hasPercent = tokens.some((token) => token.kind === "percent");
+  if (hasExponent && hasPercent) return true;
+  if (hasExponent) {
+    const mask = masks[0]!.text;
+    const dot = mask.indexOf(".");
+    return !/^[#0]+(\.0*)?$/.test(mask) || (dot === -1 ? 0 : mask.length - dot - 1) > MAX_DECIMALS;
+  }
+  return isMaskNotOurs(masks[0]!.text);
+};
+
+/** Why `formatNumberCell` wrote nothing for this value: `code` when the code, or the section that would write this
+ *  value, is outside what we write; `value` otherwise. Follows `formatNumberCell`'s own path. */
+const whyUnwritten = (value: number, code: string): "code" | "value" => {
+  const parsed = parseCode(code);
+  if (parsed === undefined) return "code";
+  const index = selectSection(parsed.sections, value);
+  if (index === -1) return "value";
+  const section = parsed.sections[index]!;
+  if (/^\[\$-F800\]/i.test(section)) return "value";
+  if (parsed.tokens[index] === null) parsed.tokens[index] = tokenize(section);
+  const tokens = parsed.tokens[index];
+  return tokens === undefined || isShapeNotOurs(tokens) ? "code" : "value";
+};
+
+/** The cell's text through `formatNumberCell` — identical whenever it writes one — or why there is none
+ *  (`NumberCellOutcome`). */
+export const writeNumberCell = (
+  value: number,
+  code: string | undefined,
+  date1904: boolean,
+  language: PageLanguage = "en",
+): NumberCellOutcome => {
+  const text = formatNumberCell(value, code, date1904, language);
+  if (text !== undefined) return { text };
+  return { unwritten: code === undefined ? "value" : whyUnwritten(value, code) };
+};
 
 /** The text of a number written by the tokens of its section; `value` is the stored number, `signed` the number the section shows (unsigned when the section carries its own minus). */
 const writeTokens = (

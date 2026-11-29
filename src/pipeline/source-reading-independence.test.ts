@@ -2,8 +2,9 @@
  * THE SECOND READINGS ARE INDEPENDENT OF THE EXTRACTORS, held by a test. A conservation source's second reading
  * (`pipeline/source-reading-*.ts`) never reads a format through its OWN extractor (`extractor/docx-reader`, `pptx`, `xlsx`):
  * it reads straight off the zip, so a bug shared by both readings could not pass its own check. Allowed: the zip package
- * reader (the byte ceilings a real extractor already enforces) and the number-format ENGINE, so that a chart value reads
- * « 81% » on both sides (written limit in `source-reading-chart.ts`). The SmartArt control reading shares no module with
+ * reader (the byte ceilings a real extractor already enforces), the number-format ENGINE, so that a chart value reads
+ * « 81% » on both sides (written limit in `source-reading-chart.ts`), and the conditional-format decision (a standard's
+ * rule, review 29/11/2026). The SmartArt control reading shares no module with
  * the extractor either.
  */
 import { readdirSync, readFileSync } from "node:fs";
@@ -14,7 +15,13 @@ import { describe, expect, it } from "vitest";
 const PIPELINE = import.meta.dirname;
 const SOURCE_ROOT = dirname(PIPELINE);
 
-const ALLOWED_EXTRACTOR_IMPORTS = new Set(["extractor/ooxml/package", "extractor/xlsx-number-format"]);
+// The conditional-format decision (review 29/11/2026) is the standard's rule (ECMA-376 §18.3.1.10), shared like the
+// number formatter: a rule that hides or empties a number on the page must leave it expected nowhere.
+const ALLOWED_EXTRACTOR_IMPORTS = new Set([
+  "extractor/ooxml/package",
+  "extractor/xlsx-number-format",
+  "extractor/xlsx-conditional-formats",
+]);
 
 /** The specifiers a file imports or re-exports, type-only ones included: a type names the extractor too. */
 const specifiersOf = (source: string): string[] =>
@@ -32,7 +39,7 @@ describe("the second reading of conservation never reads a format by its own ext
     expect(secondReadings.length).toBeGreaterThan(5);
   });
 
-  it("🔴 none of them imports the docx, pptx or xlsx extractor beyond the two allowed modules", () => {
+  it("🔴 none of them imports the docx, pptx or xlsx extractor beyond the allowed modules", () => {
     const offences: string[] = [];
     for (const name of secondReadings)
       for (const specifier of specifiersOf(readFileSync(join(PIPELINE, name), "utf8"))) {

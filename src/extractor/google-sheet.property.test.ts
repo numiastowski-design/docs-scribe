@@ -20,7 +20,7 @@ async function assertNeverCrashesOnlyNamedFailure(meta: unknown, valuesByTitle: 
   }
 }
 
-describe("extractGoogleSheet - regression: fixed unclassified crash on missing meta.sheets (STATUS.md 04/09/2026, found by fuzzing, fixed same day)", () => {
+describe("extractGoogleSheet - regression: fixed unclassified crash on missing meta.sheets (the project record 04/09/2026, found by fuzzing, fixed same day)", () => {
   it("now fails with a named EXTRACT_FAILED ReaderError, never a raw TypeError, when meta.sheets is missing", async () => {
     // Root cause (was): `extractGoogleSheet` did `[...meta.sheets]` with
     // zero validation - `meta.sheets` missing/undefined threw "TypeError:
@@ -42,7 +42,7 @@ describe("extractGoogleSheet - regression: fixed unclassified crash on missing m
   });
 });
 
-describe("extractGoogleSheet - corruption fuzzing, malformed meta/values shapes (fuzz: extractors priority 1, MIKSUDOC « Spécification technique » §13)", () => {
+describe("extractGoogleSheet - corruption fuzzing, malformed meta/values shapes (fuzz: extractors priority 1, the testing plan)", () => {
   it("missing/malformed sheet metadata fields never crash the process, only ever fail named", async () => {
     const malformedSheetArbitrary = fc.record(
       {

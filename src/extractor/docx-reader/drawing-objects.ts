@@ -5,7 +5,7 @@
  *  (`preloadDrawingObjects`), by relationship target, and looked up during it.
  *  The chart is read by the SAME code as the pptx and xlsx readers, so the three cannot drift apart.
  *  Decides: a damaged part gives nothing, never a refusal of the document. The chart's own rendering image is not
- *  taken: the page gets the data table (MIKSUDOC « Spécification technique » §5.4). A SmartArt gives back TWO blocks
+ *  taken: the page gets the data table (the reader design). A SmartArt gives back TWO blocks
  *  at the place of its frame (29/10/2026): its drawing as a picture, then its model as the `diagramText` block the
  *  renderer turns into a nested bullet list. Only the drawing caches whose model is missing still travel through
  *  `gatheredCacheBlocks()` to the end of the document — the file ties them to no frame.
@@ -258,7 +258,7 @@ const preloadStory = async (
 };
 
 // A SmartArt's outline: one paragraph per piece of the model, each carrying its level, published as a nested bullet
-// list (`renderer/storage.ts#renderOutline`). No separator any more: the middle dot joined pieces that shared a line,
+// list (the publishing app's page writer). No separator any more: the middle dot joined pieces that shared a line,
 // and an item of a list does not share a line with the next one.
 const outline = (words: readonly string[], levels: readonly number[]): DiagramTextSection => ({
   inlines: words.map((word) => ({ text: word })),

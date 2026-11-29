@@ -7,8 +7,7 @@
  * moved since; the FAQ file of 27/10/2026 adds 7 822; the two other workbooks of the
  * study, 378 cells, stay in the publisher's private repository and are held there), and the two fixes
  * SheetJS did not bring (built-in format 14, non-ASCII hyperlink), now
- * pinned one by one instead of read off a diff (sources: MIKSUDOC
- * « Spécification fonctionnelle » §9.4, § Sources de référence).
+ * pinned one by one instead of read off a diff (sources: the spreadsheet rules and their reference sources).
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

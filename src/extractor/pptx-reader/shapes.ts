@@ -3,9 +3,10 @@
  *  by cell; a chart, SmartArt, OLE object or other frame named, not read),
  *  every visible `p:pic` (its image, or why it is not published), every
  *  visible `p:cxnSp` (the shapes it links, its arrow heads), groups walked
- *  into and flattened, the shapes an `mc:AlternateContent` offers in its
- *  first `mc:Choice` — its `mc:Fallback` only when that Choice yields
- *  nothing and the Fallback brings real content;
+ *  into and flattened, the shapes of the one `mc:AlternateContent` branch
+ *  PowerPoint renders (`readShapes`: the first `mc:Choice` whose `Requires`
+ *  PowerPoint understands, else the `mc:Fallback`; an image-only Fallback
+ *  only when that Choice yields nothing);
  *  each paragraph's runs as the strings written in the
  *  file (`<a:t>2</a:t>` stays the string "2"), the placeholder (`p:ph`) each
  *  text shape declares, and each shape's id, box on the slide and group;
@@ -86,7 +87,7 @@ interface ShapeBase {
   /** The `spTreeIndex` of the TOP-LEVEL group (`p:grpSp` directly in
    *  `p:spTree`) the shape belongs to, however deep; absent outside any group.
    *  A group is one element of the slide and its members are sorted inside it
-   *  (MIKSUDOC « Spécification fonctionnelle » §9.3.2): a nested group decides nothing of its own,
+   *  (the slide layout rules): a nested group decides nothing of its own,
    *  so only the outermost is recorded. The group's own box is not: its
    *  members' boxes are the part of it that shows. */
   group?: number;
@@ -653,7 +654,7 @@ const walkAlternate = (env: ReadEnv, state: WalkState, element: XNode, { levels,
   const startHidden = state.hiddenShapes;
   const before = state.shapes.length;
   if (branch) walkElements(env, state, childNodesOf(branch), levels, group);
-  // M16 (02/10/2026): a Choice PowerPoint renders but this
+  // M16 (02/10/2026; kept (product decision, 29/11/2026: the picture goes through the same image checks as any image)): a Choice PowerPoint renders but this
   // reader cannot read leaves its Fallback to be read ONLY if that
   // carries no text — the same object, drawn as images. The variants
   // count ONCE toward `elementCount`: the Fallback's ranks replace the
@@ -665,7 +666,7 @@ const walkAlternate = (env: ReadEnv, state: WalkState, element: XNode, { levels,
   state.rank = startRank;
   state.hiddenShapes = startHidden;
   walkElements(env, state, childNodesOf(fallback), levels, group);
-  // Only 1×1 pixels (the documented junk, PLATFORM-STATUS §53): not content.
+  // Only 1×1 pixels (the documented junk, a platform fact observed on the target wiki): not content.
   const added = state.shapes.slice(before);
   const onlyPixels =
     added.length > 0 &&

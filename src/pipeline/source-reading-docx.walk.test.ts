@@ -353,6 +353,38 @@ describe("readSource — ruby, drawings and text boxes", () => {
       `<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>`;
     expect(await pairs({ body })).toEqual(["onpage:text-box"]);
   });
+
+  // M14 leftover (29/11/2026), the same rule as the page's (`docx-reader/objects.ts#isOffPage`, `#isVmlOffPage`): a
+  // box placed from the margin, and a VML box placed from the page or the margin, wholly off the page are not expected.
+  // Letter page 12 240 × 15 840 twips = 7 772 400 × 10 058 400 EMU (612 × 792 pt); margins 1440 twips = 914 400 EMU.
+  const LETTER = `<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:gutter="0"/></w:sectPr>`;
+
+  it("a drawing placed from the margin wholly outside the page is not read; one partly on it is", async () => {
+    const anchor = (x: number, text: string): string =>
+      `<w:r><w:drawing><wp:anchor><wp:positionH relativeFrom="margin"><wp:posOffset>${x}</wp:posOffset></wp:positionH>` +
+      `<wp:extent cx="1000000" cy="100"/><w:txbxContent>${para(run(text))}</w:txbxContent></wp:anchor></w:drawing></w:r>`;
+    // 914 400 + 6 900 000 = 7 814 400, past 7 772 400; 914 400 + 6 500 000 straddles the edge.
+    const body = para(anchor(6_900_000, "marginoff") + anchor(6_500_000, "marginon")) + LETTER;
+    // Failure value: both words (a margin anchor is never judged).
+    expect(await pairs({ body })).toEqual(["marginon:text-box"]);
+  });
+
+  it("a VML box placed from the page or the margin wholly outside the page is not read; one on it is", async () => {
+    const vml = (style: string, text: string): string =>
+      `<w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape style="position:absolute;${style};width:100pt;height:50pt">` +
+      `<v:textbox><w:txbxContent>${para(run(text))}</w:txbxContent></v:textbox></v:shape></w:pict></w:r>`;
+    const body =
+      para(
+        vml("margin-left:700pt;margin-top:10pt;mso-position-horizontal-relative:page", "vmlpageoff") +
+          vml("margin-left:10pt;margin-top:-60pt;mso-position-vertical-relative:page", "vmlaboveoff") +
+          vml("margin-left:545pt;margin-top:10pt;mso-position-horizontal-relative:margin", "vmlmarginoff") +
+          vml("margin-left:100pt;margin-top:10pt;mso-position-horizontal-relative:page", "vmlon") +
+          vml("margin-left:700pt;margin-top:10pt", "vmltextframe") +
+          vml("left:600pt;margin-left:-500pt;margin-top:10pt;mso-position-horizontal-relative:page", "vmllefttoo"),
+      ) + LETTER;
+    // Failure value: all five words (a VML box is never judged off the page).
+    expect(await pairs({ body })).toEqual(["vmlon:text-box", "vmltextframe:text-box", "vmllefttoo:text-box"]);
+  });
 });
 
 describe("readSource — called notes", () => {

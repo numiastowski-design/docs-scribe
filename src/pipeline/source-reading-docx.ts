@@ -1,13 +1,13 @@
 /** The second, independent reading of a Word document or a Google Doc
  *  export that becomes its conservation source
- *  (MIKSUDOC « Spécification technique » T11): every `w:t`/`m:t`
+ *  (the word-conservation design): every `w:t`/`m:t`
  *  word, text boxes and called notes, read straight off the zip — never
  *  through `extractor/docx-reader`'s reading nor its IR, so an extractor bug
  *  cannot pass its own check. The BYTES layer alone is shared
  *  (`source-reading-package.ts`): every part is opened through
  *  `ooxml/package.ts`'s bounded inflate and hardened parser, a
  *  refusal becoming an abstention. Moved here, unchanged, from
- *  the app's `conservation/no-word-lost.test.ts` (§4 of the conception): that test now
+ *  the consumer's word-conservation tests (§4 of the conception): that test now
  *  imports `readSource` and `wordsOf` from here instead of keeping its own
  *  copy — one reader, not two.
  *  A table the page does not publish (over the column or row cap, `lib/table-width-cap.ts#tableExceedsCaps` via
@@ -22,18 +22,19 @@
  *  DECIDES here: what each kind of element contributes to the text and with which cause (one visit per kind, `VISITS`), which
  *  notes are read and in which order (`appendCalledNotes`), and WHERE A WORD ENDS — a drawing the page shows separates the
  *  texts around it (29/10/2026), because Word puts a title, a picture and a paragraph in one `w:p` with nothing between.
- *  Called by: `src/readers/dispatch.ts`, for `docx` and `google-doc` (Drive
+ *  Called by: the consumer's reader dispatch, for `docx` and `google-doc` (Drive
  *  exports a Google Doc to .docx first — same bytes, same reader). Its
  *  tokeniser `wordsOf` (defined in `lib/words.ts`, re-exported here) is the
  *  ONE word rule of every declared format: `pipeline/declared-format-conservation.ts`
  *  and `pipeline/conservation-source.ts#unitOf` import it from `lib/words`.
- *  the app's `conservation/no-word-lost.test.ts` imports the reader and the tokeniser. */
+ *  the consumer's word-conservation tests imports the reader and the tokeniser. */
 
 import type { MissingWordCause } from "doc-ir";
 import type { ReaderLimits } from "doc-ir";
 import { isSymbolFont, symbolFontText } from "doc-ir/internal";
 import { wordsOf } from "../lib/words";
 import { resolveTarget } from "../extractor/ooxml/package";
+import { createBindingResolver, loadCustomXmlStore, type BindingResolver } from "../extractor/ooxml/data-binding";
 import { chartReadOf, type ChartRead } from "./source-reading-chart";
 import { smartArtPieces, smartArtRelIds } from "./source-reading-smartart";
 import {
@@ -74,10 +75,18 @@ const drawingHidden = (drawing: N): boolean => {
   return hidden === "1" || hidden === "true";
 };
 
-/** A page size in EMU. */
+/** A range of positions on one axis, in EMU. */
+interface Range {
+  min: number;
+  max: number;
+}
+
+/** A page size in EMU, and the range its margins start in on each axis (undefined: not judged). */
 interface Page {
   widthEmu: number;
   heightEmu: number;
+  marginX: Range | undefined;
+  marginY: Range | undefined;
 }
 
 /** A written number, or undefined when absent or not finite. */
@@ -87,43 +96,98 @@ const numberOf = (raw: string | undefined): number | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 
+/** A written margin (twips): a non-empty, finite, non-negative number. */
+const marginOf = (raw: string | undefined): number | undefined => {
+  const n = raw === undefined || raw.trim() === "" ? undefined : numberOf(raw);
+  return n !== undefined && n >= 0 ? n : undefined;
+};
+
+/** The ranges one `w:sectPr`'s margins start in (twips; ECMA-376 Part 1 §17.6.11 `w:pgMar`): across, from the smaller of
+ *  `w:left`/`w:right` to the larger plus `w:gutter` (mirrored margins, §17.15.1.57, and a gutter on either side,
+ *  without reading the settings); down, from `w:top` to `w:top` plus `w:gutter` (§17.15.1.50 `w:gutterAtTop`). An absent
+ *  gutter counts 0; a negative or unreadable margin leaves its axis undefined. */
+const sectionMarginsOf = (sectPr: N): { x: Range | undefined; y: Range | undefined } => {
+  const pgMar = first(sectPr, "w:pgMar");
+  if (!pgMar) return { x: undefined, y: undefined };
+  const gutterRaw = attrOf(pgMar, "w:gutter");
+  const gutter = gutterRaw === undefined ? 0 : marginOf(gutterRaw);
+  const left = marginOf(attrOf(pgMar, "w:left"));
+  const right = marginOf(attrOf(pgMar, "w:right"));
+  const top = marginOf(attrOf(pgMar, "w:top"));
+  if (gutter === undefined) return { x: undefined, y: undefined };
+  return {
+    x:
+      left === undefined || right === undefined
+        ? undefined
+        : { min: Math.min(left, right), max: Math.max(left, right) + gutter },
+    y: top === undefined ? undefined : { min: top, max: top + gutter },
+  };
+};
+
+/** The `w:sectPr` under a node, in document order. */
+const sectionsUnder = (node: N, out: N[] = []): N[] => {
+  for (const c of kidsOf(node)) {
+    const tag = tagOf(c);
+    if (tag === "#text") continue;
+    if (tag === "w:sectPr") out.push(c);
+    else sectionsUnder(c, out);
+  }
+  return out;
+};
+
+/** The union of two ranges; undefined as soon as one is (an axis is judged only when EVERY section's margin is read). */
+const unionOf = (a: Range | undefined, b: Range | undefined): Range | undefined =>
+  a && b ? { min: Math.min(a.min, b.min), max: Math.max(a.max, b.max) } : undefined;
+
 /** The largest page of the document: the widest and the tallest `w:pgSz` over all its `w:sectPr` (twips, 635 EMU each;
- *  ECMA-376 Part 1 §17.6.13). Undefined when there is no section or one declares no readable size, as the page. */
+ *  ECMA-376 Part 1 §17.6.13), and the union of their margin ranges (`sectionMarginsOf`). Undefined when there is no
+ *  section or one declares no readable size, as the page. */
 const largestPageOf = (body: N): Page | undefined => {
+  const sections = sectionsUnder(body);
+  if (sections.length === 0) return undefined;
   let width = 0;
   let height = 0;
-  let sections = 0;
-  let unreadable = false;
-  const walkSections = (node: N): void => {
-    for (const c of kidsOf(node)) {
-      const tag = tagOf(c);
-      if (tag === "#text") continue;
-      if (tag === "w:sectPr") {
-        sections++;
-        const size = first(c, "w:pgSz");
-        const w = size ? numberOf(attrOf(size, "w:w")) : undefined;
-        const h = size ? numberOf(attrOf(size, "w:h")) : undefined;
-        if (w === undefined || h === undefined || w <= 0 || h <= 0) unreadable = true;
-        else {
-          width = Math.max(width, w);
-          height = Math.max(height, h);
-        }
-        continue;
-      }
-      walkSections(c);
-    }
-  };
-  walkSections(body);
-  return sections === 0 || unreadable ? undefined : { widthEmu: width * 635, heightEmu: height * 635 };
+  let marginX: Range | undefined;
+  let marginY: Range | undefined;
+  for (const [i, sectPr] of sections.entries()) {
+    const size = first(sectPr, "w:pgSz");
+    const w = size ? numberOf(attrOf(size, "w:w")) : undefined;
+    const h = size ? numberOf(attrOf(size, "w:h")) : undefined;
+    if (w === undefined || h === undefined || w <= 0 || h <= 0) return undefined;
+    width = Math.max(width, w);
+    height = Math.max(height, h);
+    const margins = sectionMarginsOf(sectPr);
+    marginX = i === 0 ? margins.x : unionOf(marginX, margins.x);
+    marginY = i === 0 ? margins.y : unionOf(marginY, margins.y);
+  }
+  const inEmu = (r: Range | undefined): Range | undefined => (r ? { min: r.min * 635, max: r.max * 635 } : undefined);
+  return { widthEmu: width * 635, heightEmu: height * 635, marginX: inEmu(marginX), marginY: inEmu(marginY) };
 };
 
 const rotated = (n: N): boolean =>
   (tagOf(n) === "a:xfrm" && ![undefined, "0"].includes(attrOf(n, "rot"))) || kidsOf(n).some(rotated);
 
+/** Whether a box of `size` starting anywhere in `start` lies wholly outside `[0, limit]`: at or past the limit from its
+ *  smallest start, or ending before 0 (at 0 with a real size) from its largest. An unknown start is never outside. */
+const rangeOutside = (start: Range | undefined, size: number, limit: number): boolean => {
+  if (start === undefined) return false;
+  if (start.min >= limit) return true;
+  const end = start.max + size;
+  return start.max < limit && (end < 0 || (size > 0 && end <= 0));
+};
+
+/** Where an offset lands on the page: `page` from the page edge, `margin` from the margin range (ECMA-376 Part 1
+ *  §20.4.3.4 ST_RelFromH, §20.4.3.5 ST_RelFromV « margin »: Page Margin); any other frame is unknown. */
+const landing = (relativeFrom: string | undefined, offset: number, margin: Range | undefined): Range | undefined => {
+  if (relativeFrom === "page") return { min: offset, max: offset };
+  return relativeFrom === "margin" && margin ? { min: margin.min + offset, max: margin.max + offset } : undefined;
+};
+
 /** A floating drawing lying ENTIRELY outside the largest page is not displayed, so not published nor expected (
  *  09/10/2026). Same conditions as the page, written on their own: a `wp:anchor` (never inline), not rotated, with a known
  *  `wp:extent`, positioned by `wp:simplePos` (page coordinates) or by `wp:positionH`/`wp:positionV` `relativeFrom="page"`
- *  with a `wp:posOffset` (ECMA-376 Part 1 §20.4.2.3, §20.4.2.10); one axis wholly outside is enough. */
+ *  or `relativeFrom="margin"` (29/11/2026) with a `wp:posOffset` (ECMA-376 Part 1 §20.4.2.3, §20.4.2.10, §20.4.2.11);
+ *  one axis wholly outside is enough. */
 const drawingOffPage = (drawing: N, page: Page | undefined): boolean => {
   const frame = first(drawing, "wp:anchor");
   if (!frame || !page || rotated(frame)) return false;
@@ -131,24 +195,79 @@ const drawingOffPage = (drawing: N, page: Page | undefined): boolean => {
   const cx = extent ? numberOf(attrOf(extent, "cx")) : undefined;
   const cy = extent ? numberOf(attrOf(extent, "cy")) : undefined;
   if (cx === undefined || cy === undefined) return false;
-  const outside = (start: number | undefined, size: number, limit: number): boolean =>
-    start !== undefined && (start >= limit || start + size < 0 || (size > 0 && start + size <= 0));
   if (["1", "true", "on"].includes(attrOf(frame, "simplePos") ?? "")) {
     const pos = first(frame, "wp:simplePos");
-    return (
-      outside(pos ? numberOf(attrOf(pos, "x")) : undefined, cx, page.widthEmu) ||
-      outside(pos ? numberOf(attrOf(pos, "y")) : undefined, cy, page.heightEmu)
-    );
+    const at = (name: string): Range | undefined => {
+      const v = pos ? numberOf(attrOf(pos, name)) : undefined;
+      return v === undefined ? undefined : { min: v, max: v };
+    };
+    return rangeOutside(at("x"), cx, page.widthEmu) || rangeOutside(at("y"), cy, page.heightEmu);
   }
-  const offsetOnPage = (tag: string): number | undefined => {
+  const placed = (tag: string, margin: Range | undefined): Range | undefined => {
     const el = first(frame, tag);
-    if (!el || attrOf(el, "relativeFrom") !== "page") return undefined;
-    const offset = first(el, "wp:posOffset");
-    return offset ? numberOf(textOf(offset).trim()) : undefined;
+    const offsetEl = el ? first(el, "wp:posOffset") : undefined;
+    const offset = offsetEl ? numberOf(textOf(offsetEl).trim()) : undefined;
+    return el && offset !== undefined ? landing(attrOf(el, "relativeFrom"), offset, margin) : undefined;
   };
   return (
-    outside(offsetOnPage("wp:positionH"), cx, page.widthEmu) ||
-    outside(offsetOnPage("wp:positionV"), cy, page.heightEmu)
+    rangeOutside(placed("wp:positionH", page.marginX), cx, page.widthEmu) ||
+    rangeOutside(placed("wp:positionV", page.marginY), cy, page.heightEmu)
+  );
+};
+
+/** EMU per absolute unit of a VML length (CSS2 §4.3.2 units, Microsoft VML reference « Units »); pixels and bare numbers
+ *  depend on the screen and are not read. */
+const VML_EMU: ReadonlyMap<string, number> = new Map([
+  ["pt", 12_700],
+  ["pc", 152_400],
+  ["in", 914_400],
+  ["cm", 360_000],
+  ["mm", 36_000],
+]);
+
+const vmlEmu = (raw: string | undefined): number | undefined => {
+  const per = raw === undefined ? undefined : VML_EMU.get(raw.slice(-2));
+  const digits = raw === undefined ? "" : raw.slice(0, -2).trim();
+  const n = per === undefined || digits === "" ? undefined : numberOf(digits);
+  return n === undefined || per === undefined ? undefined : n * per;
+};
+
+/** A VML shape of a `w:pict` lying ENTIRELY outside the largest page is not displayed, so not expected (29/11/2026). Same
+ *  conditions as the page, written on their own (ECMA-376 Part 4, VML `shape` `style`; Microsoft VML reference
+ *  « Position », « Margin-Left », « MSO-Position-Horizontal-Relative »): `position:absolute`, no rotation, an
+ *  absolute-unit `width`/`height`, `margin-left`/`margin-top` from `mso-position-*-relative` `page` or `margin`, no
+ *  alignment other than `absolute`; one axis wholly outside is enough. */
+const vmlOffPage = (shape: N, page: Page | undefined): boolean => {
+  const raw = attrOf(shape, "style");
+  if (!page || raw === undefined) return false;
+  const style = new Map<string, string>();
+  for (const part of raw.split(";")) {
+    const colon = part.indexOf(":");
+    if (colon > 0)
+      style.set(
+        part.slice(0, colon).trim().toLowerCase(),
+        part
+          .slice(colon + 1)
+          .trim()
+          .toLowerCase(),
+      );
+  }
+  const rotation = style.get("rotation");
+  if (style.get("position") !== "absolute" || (rotation !== undefined && Number(rotation) !== 0)) return false;
+  const axis = (name: "horizontal" | "vertical", sizeKey: string, offsetKey: string, limit: number): boolean => {
+    const size = vmlEmu(style.get(sizeKey));
+    const offset = vmlEmu(style.get(offsetKey));
+    const align = style.get(`mso-position-${name}`);
+    // A CSS `left`/`top` beside the margin offset: not judged, as on the page.
+    if (style.has(name === "horizontal" ? "left" : "top")) return false;
+    if (size === undefined || size < 0 || offset === undefined || (align !== undefined && align !== "absolute"))
+      return false;
+    const margin = name === "horizontal" ? page.marginX : page.marginY;
+    return rangeOutside(landing(style.get(`mso-position-${name}-relative`), offset, margin), size, limit);
+  };
+  return (
+    axis("horizontal", "width", "margin-left", page.widthEmu) ||
+    axis("vertical", "height", "margin-top", page.heightEmu)
   );
 };
 
@@ -160,6 +279,8 @@ const holdsWord = (n: N, hidden: HiddenRun, page: Page | undefined, pStyle?: str
     if (tag === "w:del" || tag === "w:moveFrom" || tag === "w:instrText" || tag === "mc:Fallback") return false;
     if (tag === "w:r" && hidden(first(c, "w:rPr"), pStyle)) return false;
     if (tag === "w:drawing" && (drawingHidden(c) || drawingOffPage(c, page))) return false;
+    if (tag === "w:pict")
+      return kidsOf(c).some((shape) => !vmlOffPage(shape, page) && holdsWord(shape, hidden, page, pStyle));
     if (tag === "w:p") return holdsWord(c, hidden, page, attrOf(first(first(c, "w:pPr"), "w:pStyle") ?? {}, "w:val"));
     if (tag === "w:txbxContent") return holdsWord(c, hidden, page);
     return holdsWord(c, hidden, page, pStyle);
@@ -224,7 +345,7 @@ const readTable = (
       const above = open.get(column);
       if (kind === "continue" && above && above.span === cell.span) {
         // A continuation is no cell of its own: its row folds into the restart cell, as on the page, but its WORDS do not: Word
-        // does not show them (docs/PLATFORM-STATUS.md §67, 09/10/2026), so they neither fill the restart cell nor are expected.
+        // does not show them (a platform fact observed on the target wiki, 09/10/2026), so they neither fill the restart cell nor are expected.
         folded.add(tc);
         above.cell.rowspan++;
         next.set(column, above);
@@ -345,7 +466,7 @@ export interface SourceReading {
   /** A part only the structure reads was refused: the structure control abstains (`SourceStructure.unreadable`). */
   structureUnreadable?: true;
   /** One cause per token `wordsOf(text)` would produce, same order (lot C
-   *  addendum, MIKSUDOC « Spécification technique » T11, 29/09/2026) — see
+   *  addendum, the word-conservation design, 29/09/2026) — see
    *  `causesOf` below for how the two token streams are kept aligned. */
   wordCauses: MissingWordCause[];
 }
@@ -370,7 +491,7 @@ const hasTocField = (n: N): boolean =>
 
 /** Best-effort: the word-run boundaries used here (no NFKC first) match
  *  `wordsOf`'s NFKC-then-split boundaries for every real FR/EN fixture read
- *  so far (STATUS.md, lot A, 20+ real docx) — Word writes accented Latin
+ *  so far (the project record, lot A, 20+ real docx) — Word writes accented Latin
  *  letters precomposed, never decomposed, so `\p{L}` already covers them
  *  raw. A future fixture that breaks this (a decomposed diacritic split
  *  across two chunks) degrades to the "text" cause on the affected word only
@@ -406,7 +527,7 @@ const causesOf = (chunks: readonly Chunk[]): MissingWordCause[] => {
  * order — `w:del`/`w:moveFrom`/`w:instrText`/`mc:Fallback` and hidden runs
  * excluded, table-of-contents caches and controls skipped, text boxes
  * deferred to the end, called footnotes/endnotes appended. See
- * the app's `conservation/no-word-lost.test.ts` for the full rule-by-rule rationale (moved
+ * the consumer's word-conservation tests for the full rule-by-rule rationale (moved
  * here unchanged, this file's header).
  */
 export const readSource = async (
@@ -432,7 +553,7 @@ export const readNumberedParagraphs = async (bytes: Uint8Array): Promise<string[
  *  Poppler joined to « 3. » (docx-reel 01), for a label word: the shape cannot tell « Art. » from « page. ». The right source is the literal
  *  words of the level's `lvlText` in numbering.xml, not read here.
  *  The page publishes this number, the source reading holds none; the extras check of `no-word-lost.test.ts` and the bench
- *  (`tools/bench/words.ts`) share this rule. */
+ *  (the consumer's measuring tools) share this rule. */
 export const computedNumberOf = (text: string, numberedParagraphs: readonly string[]): string | undefined => {
   // eslint-disable-next-line sonarjs/regex-complexity -- list-label shape (number, roman, letter, separators), anchored at the end of a short label
   const LABEL_END = /(?:^|\s)(?:\p{N}+|[ivxlcdm]+|[IVXLCDM]+|\p{L})(?:[.):-]\p{N}+)*(?:[.):]|\s[-\u2013\u2014])?\s?$/u;
@@ -479,6 +600,8 @@ type StyleTable = ReturnType<typeof readStyleTable>;
 interface WalkState {
   styles: StyleTable;
   page: Page | undefined;
+  /** The Custom XML Data parts, for a plain-text control bound to data (`visitContentControl`). */
+  boundValueOf: BindingResolver | undefined;
   /** Whether to collect the text of the numbered paragraphs (`readNumberedParagraphs`, tests and bench only). */
   collectNumbered: boolean;
   fields: OpenField[];
@@ -507,6 +630,9 @@ interface WalkCtx {
   deferred: Chunk[];
   pStyle: string | undefined;
   cause: MissingWordCause;
+  /** Inside a paragraph (`visitParagraph`): a content control met here is an inline one (§17.5.2.31), the only kind the
+   *  page gives a bound value (`boundTextOf`). */
+  inParagraph?: true;
 }
 
 type Visit = (st: WalkState, c: N, ctx: WalkCtx) => void;
@@ -515,7 +641,7 @@ const TOC_CODE = /^\s*TOC\b/i;
 
 const hiddenByField = (st: WalkState): boolean => st.fields.some((f) => f.phase === "instr" || f.toc);
 
-// Lot C addendum (MIKSUDOC « Spécification technique » T11, 29/09/2026):
+// Lot C addendum (the word-conservation design, 29/09/2026):
 // every pushed chunk carries the CAUSE a missing word would report — the
 // nesting cause threaded through the walk (content control, text box, a
 // note's own call site), UNLESS a complex field's cached result is
@@ -533,10 +659,17 @@ const withCause = (ctx: WalkCtx, cause: MissingWordCause): WalkCtx => ({
   deferred: ctx.deferred,
   pStyle: ctx.pStyle,
   cause,
+  ...(ctx.inParagraph ? { inParagraph: true as const } : {}),
 });
 
 /** Children read for their fields and note calls only: their words go to sinks that are thrown away. */
-const discarded = (ctx: WalkCtx): WalkCtx => ({ sink: [], deferred: [], pStyle: ctx.pStyle, cause: ctx.cause });
+const discarded = (ctx: WalkCtx): WalkCtx => ({
+  sink: [],
+  deferred: [],
+  pStyle: ctx.pStyle,
+  cause: ctx.cause,
+  ...(ctx.inParagraph ? { inParagraph: true as const } : {}),
+});
 
 /** The children of `n`, each read by the visit of its kind (`VISITS`); a kind with no visit is read through, its children in place. */
 const walkChildren = (st: WalkState, n: N, ctx: WalkCtx): void => {
@@ -577,8 +710,25 @@ const visitSimpleField: Visit = (st, c, ctx) => {
 const visitContentControl: Visit = (st, c, ctx) => {
   const gallery = attrOf(first(first(first(c, "w:sdtPr"), "w:docPartObj"), "w:docPartGallery") ?? {}, "w:val");
   if (gallery === "Table of Contents" && !hasTocField(c)) return;
-  walkChildren(st, c, withCause(ctx, "content-control"));
+  const value = ctx.inParagraph ? boundTextOf(c, st.boundValueOf) : undefined;
+  if (value === undefined) {
+    walkChildren(st, c, withCause(ctx, "content-control"));
+    return;
+  }
+  // The page writes the bound text as one run with the control's run properties (`docx-reader/body.ts#boundContent`):
+  // the same hidden test as any run (`visitRun`), so a hidden control is expected nowhere.
+  if (!st.styles.hidden(first(first(c, "w:sdtPr"), "w:rPr"), ctx.pStyle))
+    pushText(st, withCause(ctx, "content-control"), value.replace(/\n/g, " "));
 };
+
+/** Whether a node holds a `w:dataBinding` (the Custom XML Data parts are read only then). */
+const holdsBinding = (n: N): boolean => kidsOf(n).some((c) => tagOf(c) === "w:dataBinding" || holdsBinding(c));
+
+/** The bound value a control shows instead of its cache (M5, 29/11/2026): decided once per document by the page's
+ *  own rule and pass (`extractor/ooxml/data-binding.ts#createBindingResolver`, ECMA-376 Part 1 §17.5.2.6), over this
+ *  reading's parse of the same parts; undefined: the cache is read. */
+const boundTextOf = (sdt: N, boundValueOf: BindingResolver | undefined): string | undefined =>
+  boundValueOf?.(first(sdt, "w:sdtPr"));
 
 const visitRun: Visit = (st, c, ctx) => {
   if (st.styles.hidden(first(c, "w:rPr"), ctx.pStyle)) {
@@ -633,6 +783,13 @@ const noteCallOf =
 // (« on fix », 29/09/2026). In place, like plain text: only
 // the cause changes, not the reading order or the text collected.
 const visitRuby: Visit = (st, c, ctx) => walkChildren(st, c, withCause(ctx, "ruby"));
+
+// A VML picture: a shape of it wholly off the page (29/11/2026) is not published, so none of its words are expected
+// (`vmlOffPage`); the others are read as any node.
+const visitPicture: Visit = (st, c, ctx) => {
+  for (const shape of kidsOf(c))
+    if (!vmlOffPage(shape, st.page)) (VISITS.get(tagOf(shape)) ?? walkChildren)(st, shape, ctx);
+};
 
 // A drawing whose wp:docPr is hidden ("1" or "true", any case) is not published (08/10/2026), nor one wholly
 // off the page (09/10/2026): none of their words are expected (`drawingHidden`, `drawingOffPage`).
@@ -738,7 +895,7 @@ const visitParagraph: Visit = (st, c, ctx) => {
   const directNum = attrOf(first(first(pPr, "w:numPr"), "w:numId") ?? {}, "w:val");
   const numbered = directNum !== undefined ? directNum !== "0" : st.styles.numberedByStyle(style);
   const own: Chunk[] = [];
-  walkChildren(st, c, { sink: own, deferred: ctx.deferred, pStyle: style, cause: ctx.cause });
+  walkChildren(st, c, { sink: own, deferred: ctx.deferred, pStyle: style, cause: ctx.cause, inParagraph: true });
   if (numbered && st.collectNumbered) st.numberedParagraphs.push(own.map((k) => k.text).join(""));
   st.tally.paragraph(
     st.styles.headingLevelOf(style),
@@ -765,7 +922,7 @@ const visitTable: Visit = (st, c, ctx) => {
   st.tally.leaveTable(table.withheld);
 };
 
-// A vMerge continuation folded into the cell above: its words are not shown (PLATFORM-STATUS §67), so none is expected, and the page does
+// A vMerge continuation folded into the cell above: its words are not shown (a platform fact observed on the target wiki), so none is expected, and the page does
 // not even read it: its note calls register nothing.
 const visitCell: Visit = (st, c, ctx) => {
   if (!st.foldedCells.has(c)) walkFramed(st, c, ctx);
@@ -794,6 +951,7 @@ const VISITS = new Map<string, Visit>([
   ["w:endnoteReference", noteCallOf("endnote")],
   ["w:ruby", visitRuby],
   ["w:drawing", visitDrawing],
+  ["w:pict", visitPicture],
   ["w:txbxContent", visitTextBox],
   ["w:p", visitParagraph],
   ["w:tbl", visitTable],
@@ -880,7 +1038,7 @@ const readWalk = async (
   onWithheld?: (text: string) => void,
   limits?: ReaderLimits,
 ): Promise<{ reading: SourceReading; numberedParagraphs: string[] }> => {
-  const { xmlOf } = await openSourceParts(bytes);
+  const { xmlOf, pkg } = await openSourceParts(bytes);
   const stylesRoot = await stylesOrAbsent(() => xmlOf("word/styles.xml"));
   const styles = readStyleTable(stylesRoot);
   const body = first(await xmlOf("word/document.xml"), "w:body");
@@ -889,9 +1047,11 @@ const readWalk = async (
     ["footnote", await xmlOf("word/footnotes.xml")],
     ["endnote", await xmlOf("word/endnotes.xml")],
   ] as const;
+  const bindingRoots = [body, ...noteParts.flatMap(([, root]) => (root ? [root] : []))];
   const st: WalkState = {
     styles,
     page: largestPageOf(body),
+    boundValueOf: holdsBinding(body) ? createBindingResolver(await loadCustomXmlStore(pkg), bindingRoots) : undefined,
     collectNumbered,
     fields: [],
     calls: new Set(),
@@ -932,14 +1092,14 @@ const readWalk = async (
 };
 
 /** A word: a maximal run of letters/digits, NFKC lower case — the rule the
- *  design settled on (MIKSUDOC « Spécification technique » T11),
+ *  design settled on (the word-conservation design),
  *  the same one the published page is read by
  *  (`declared-format-conservation.ts#pageWords`), validated over 20+ real
- *  docx fixtures in the app's `conservation/no-word-lost.test.ts`. */
+ *  docx fixtures in the consumer's word-conservation tests. */
 export { wordsOf };
 
 /**
- * The docx/Google-Doc conservation source (MIKSUDOC « Spécification technique » T11, lot A): one unit (a Word or Google Doc never has more), its words
+ * The docx/Google-Doc conservation source (the word-conservation design, lot A): one unit (a Word or Google Doc never has more), its words
  * tokenised in reading order. Nothing is ever capped or withheld for a
  * single unit, so `deliberateRemovals` and `excludedUnits` are always empty.
  * A read that cannot be trusted — a corrupt part, a size limit crossed —

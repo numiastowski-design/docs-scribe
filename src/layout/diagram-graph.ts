@@ -55,7 +55,7 @@
  *     Each shape is emitted once. Components follow the reading order of
  *     their first shape; whatever is not placed follows, in today's order.
  *  NOT here: what an element's text is, the separator, nor the IR
- *  (`extractor/pptx.ts`, `renderer/storage.ts`).
+ *  (`extractor/pptx.ts`, the publishing app's page writer).
  *  Called by: `extractor/pptx.ts`, `extractor/docx-reader/body.ts`. */
 
 import { distanceToPoint, fromBox, outlineDistance, type Rect } from "doc-ir/internal";

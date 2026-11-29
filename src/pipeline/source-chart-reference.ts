@@ -1,5 +1,5 @@
 /** The structure control's OWN reading of the addresses a workbook chart names (`c:f`), for a chart whose file cached no value
- *  (docs/CONCEPTION-GRAPHIQUE-SANS-CACHE.md). Written on its own, never through `extractor/xlsx-chart-reference.ts`: the page and the control
+ *  (the design notes). Written on its own, never through `extractor/xlsx-chart-reference.ts`: the page and the control
  *  must each decide which cell is a point, or a defect of one would pass the other (`pipeline/source-chart-reference.agreement.test.ts` holds
  *  the two grammars to the same table of addresses).
  *  Decides: which addresses are read (a sheet name that is the holding sheet's, then one cell or a range of ONE row or ONE column; anything

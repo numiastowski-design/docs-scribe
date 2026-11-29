@@ -8,9 +8,9 @@
  *  our SVG per drawing (`swapGoogleDrawings`), the notices (`buildNotices`).
  *  NOT here: the package layer (`ooxml/package.ts`), the walk of a story
  *  (`docx-reader/body.ts`), nor persisting images
- *  (`orchestrator/doc-processor.ts`).
- *  Called by: `extractor/docx.ts`, `extractor/google-doc.ts`, `tools/bench/corpus-quality.ts`; its types by
- *  the app's dispatch (`src/readers/dispatch.ts`). */
+ *  (the publishing app).
+ *  Called by: `extractor/docx.ts`, `extractor/google-doc.ts`, the consumer's measuring tools; its types by
+ *  the app's dispatch (the consumer's reader dispatch). */
 
 import { sha256Hex } from "doc-ir/internal";
 
@@ -46,6 +46,7 @@ import { mapImageRefs } from "./image-refs";
 import { readNumbering } from "./numbering";
 import { isOnePixel } from "../image-reduction";
 import { fallbackPictureRelIds, findLargestPage, type ImageLookup } from "./objects";
+import { createBindingResolver, loadCustomXmlStore } from "../ooxml/data-binding";
 import {
   createDamagedError,
   type OpcPackage,
@@ -83,9 +84,9 @@ export interface DocxReadResult {
   doc: IRDoc;
   images: RawImage[];
   /** Total shapes NOT drawn, across every drawing of the document (D2 of
-   *  MIKSUDOC « Spécification fonctionnelle » §9.5, `docx-reader/shapes.ts`), absent
+   *  the drawing rules, `docx-reader/shapes.ts`), absent
    *  when every drawing draws every shape it declares (or the document has
-   *  none). Display-only, for the dashboard (`orchestrator/doc-processor.ts`
+   *  none). Display-only, for the dashboard (the publishing app
    *  → `SyncedDocument#drawingShapesNotDrawn`) — never on the published
    *  page (29/09/2026). */
   drawingShapesNotDrawn?: number;
@@ -494,12 +495,20 @@ export const readDocx = async (
   const pixelIds = await findPixelFallbacks(pkg, relationships, body);
   const textBoxBlocks = new Set<IRBlock>();
   const page = findLargestPage(body);
+  // Read only when a content control is bound to data (M5, 29/11/2026, `ooxml/data-binding.ts`).
+  const boundValueOf = hasMatchingNode(body, (node) => qualifiedNameOf(node) === "w:dataBinding")
+    ? createBindingResolver(
+        await loadCustomXmlStore(pkg),
+        storyRoots.map((story) => story.root),
+      )
+    : undefined;
   // What the body and the notes are read with alike.
   const shared = {
     styles,
     numbering,
     noteCall,
     page,
+    boundValueOf,
     anchors,
     drawingImage: drawingStore.register,
     reportShapesNotDrawn,

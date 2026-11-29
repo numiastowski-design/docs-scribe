@@ -9,7 +9,7 @@
  *  by construction. `columnsBackToTables` undoes it for a block whose cells stopped qualifying once the images were
  *  resolved (a picture can be dropped).
  *  Limit: Word's column widths are not taken.
- *  NOT here: how `columns` is written (`renderer/storage.ts`), how the page is checked
+ *  NOT here: how `columns` is written (the publishing app's page writer), how the page is checked
  *  (`conservation/structure-conservation.ts`).
  *  Called by: `docx-reader/index.ts`. */
 

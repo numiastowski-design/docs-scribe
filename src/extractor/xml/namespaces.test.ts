@@ -243,6 +243,19 @@ describe("xml namespaces — what a namespace-well-formed part holds is read", (
     ]);
   });
 
+  it("a prefix declared on a sibling is unbound again once that sibling is left", () => {
+    const source = `<r xmlns:w="${W}"><a xmlns:x="${W}"/><b x:val="1" w:val="2"/></r>`;
+    expect(buildTree(source, "document")).toEqual([
+      {
+        r: [
+          { a: [], ":@": { "xmlns:x": W } },
+          { b: [], ":@": { "x:val": "1", "w:val": "2" } },
+        ],
+        ":@": { "xmlns:w": W },
+      },
+    ]);
+  });
+
   it("the names stay as written: no prefix is resolved or rewritten in the tree", () => {
     expect(buildTree(`<p:a xmlns:p="${W}" p:x="1"/>`, "document")).toEqual([
       { "p:a": [], ":@": { "xmlns:p": W, "p:x": "1" } },

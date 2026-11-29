@@ -5,7 +5,7 @@
  *  Decides: a workbook whose sheet row has no name or no resolvable part is refused as damaged, never skipped
  *  (the hidden-tab guard reads this list); header rows are only what the file declares.
  *  NOT here: the cells themselves (`xlsx-cells.ts`), nor what gets published (`xlsx.ts` decides from this).
- *  Called by: `extractor/xlsx.ts`, `tools/bench/render.ts`. */
+ *  Called by: `extractor/xlsx.ts`, the consumer's measuring tools. */
 
 import { ReaderError } from "doc-ir";
 import { attributeOf, findChild, findChildren, findDescendants, type XNode } from "./ooxml/xml";

@@ -6,13 +6,14 @@
  *  code. Also exports `LANGUAGE_SAMPLE_CHARS`, the bound on the text sampled for language detection.
  *  NOT here: the display text (`xlsx-number-format.ts`), what gets published (`xlsx.ts`), the tab inventory
  *  (`xlsx-parts.ts`).
- *  Called by: `extractor/xlsx.ts`, `extractor/xlsx-parts.ts` (cell references), `tools/bench/render.ts`. */
+ *  Called by: `extractor/xlsx.ts`, `extractor/xlsx-parts.ts` (cell references), the consumer's measuring tools. */
 
-import { DAY_MS } from "../lib/clock";
 import { isXsdTrue } from "../lib/ooxml-bool";
 import { externalLinkTarget } from "../lib/external-link-target";
 import { ReaderError } from "doc-ir";
 import { type OpcPackage, readOrFlag, findRelationshipOfKind } from "./ooxml/package";
+import { conditionalFormatsOf, dxfFormatCodesOf, numericCellCountOf } from "./xlsx-conditional-formats";
+import { isDate1904Workbook, serialOfIsoDate } from "./xlsx-number-format";
 import {
   attributeOf,
   findChild,
@@ -96,6 +97,9 @@ export interface WorksheetCells {
    *  An empty `<v>` counts, EXCEPT on a string-typed formula (`t="str"`),
    *  where it IS the cached result. Each distinct written reference once. */
   readonly formulasWithoutValue: CellAddress[];
+  /** The numeric cells whose number format a conditional-formatting rule this reader does not evaluate could have
+   *  changed (M3, 29/11/2026, `xlsx-conditional-formats.ts`): they keep their own format, counted under the table. */
+  readonly conditionalFormatUnread?: readonly CellAddress[];
 }
 
 export interface SharedStringsAndStyles {
@@ -113,6 +117,9 @@ export interface SharedStringsAndStyles {
   readonly sharedRuns: (RunWeight[] | undefined)[];
   /** `xl/styles.xml` is declared but unreadable: no cell has a format (raw values), said by the caller. */
   readonly isStylesPartUnreadable: boolean;
+  /** The number format code of each differential format (`dxfs`), for conditional formatting
+   *  (`xlsx-conditional-formats.ts`). Absent: no conditional format changes a number. */
+  readonly dxfFormatCodes?: readonly (string | undefined)[];
 }
 
 /** ECMA-376 Part 1 §18.8.30 (numFmt): the built-in formats the standard
@@ -240,31 +247,6 @@ const readRichText = (node: XNode): string => {
   return unescapeXstring(text);
 };
 
-// eslint-disable-next-line sonarjs/regex-complexity -- ISO date and time shape: flat optional groups with fixed digit counts
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?)?(?:Z)?$/;
-
-/** An ISO 8601 date-time (§18.17.4.1) as a serial. The 1900 system keeps
- *  Excel's fictitious 1900-02-29 (serial 60, §18.17.4.1): serials below
- *  61 are one less than the day count from 1899-12-30. `undefined` when the
- *  text is not the date form we read. */
-const serialOf = (iso: string, date1904: boolean): number | undefined => {
-  const match = ISO_DATE.exec(iso.trim());
-  if (!match) return undefined;
-  const seconds = Number(match[6] ?? "0");
-  const utc =
-    Date.UTC(
-      Number(match[1]),
-      Number(match[2]) - 1,
-      Number(match[3]),
-      Number(match[4] ?? "0"),
-      Number(match[5] ?? "0"),
-    ) +
-    seconds * 1000;
-  if (date1904) return (utc - Date.UTC(1904, 0, 1)) / DAY_MS;
-  const serial = (utc - Date.UTC(1899, 11, 30)) / DAY_MS;
-  return serial < 61 ? serial - 1 : serial;
-};
-
 /** The workbook's own number-format codes by id: a file may redefine a built-in id, and its own code then wins. */
 const customFormatsOf = (styles: XNode): Map<number, string> => {
   const custom = new Map<number, string>();
@@ -321,8 +303,7 @@ export async function readSharedStringsAndStyles(
   workbookXml?: XNode,
 ): Promise<SharedStringsAndStyles> {
   const workbook = workbookXml ?? (await opcPackage.readXml(opcPackage.mainPart));
-  const workbookPr = workbook ? findChild(workbook, "workbookPr") : undefined;
-  const date1904 = isTrueAttribute(workbookPr ? attributeOf(workbookPr, "date1904") : undefined);
+  const date1904 = isDate1904Workbook(workbook);
 
   const mainRelationships = await opcPackage.relationships(opcPackage.mainPart);
   const partOf = (kind: string): string | undefined => findRelationshipOfKind(mainRelationships, kind)?.target;
@@ -345,6 +326,7 @@ export async function readSharedStringsAndStyles(
     cellXfsIsBold: styleBold,
     sharedRuns,
     isStylesPartUnreadable: stylesUnreadable,
+    dxfFormatCodes: styles ? dxfFormatCodesOf(styles) : [],
   };
 }
 
@@ -379,6 +361,10 @@ const readCellValue = (cellNode: XNode, workbook: SharedStringsAndStyles): CellV
     const is = findChild(cellNode, "is");
     return is ? { t: "s", v: readRichText(is) } : undefined;
   }
+  // A formula cell (`<f>`, ECMA-376 Part 1 §18.3.1.40) publishes its CACHED value (`<v>`, §18.3.1.96), never a
+  // recalculation. Limit (M4, kept 29/11/2026): a cache a tool left stale is published as written. Measured on
+  // 29/11/2026: 0 stale caches in 2 734 formula cells of 13 workbooks recalculated with LibreOffice; the tools that do
+  // not recalculate write no value at all, which `formulasWithoutValue` reports.
   const valueNode = findChild(cellNode, "v");
   if (valueNode === undefined) return undefined;
   const raw = textContentOf(valueNode);
@@ -396,7 +382,7 @@ const readCellValue = (cellNode: XNode, workbook: SharedStringsAndStyles): CellV
       return raw.length === 0 ? undefined : { t: "e", v: raw };
     case "d": {
       if (raw.length === 0) return undefined;
-      const serial = serialOf(raw, workbook.date1904);
+      const serial = serialOfIsoDate(raw, workbook.date1904);
       // A date form we do not read stays visible as written, never dropped.
       return serial === undefined ? { t: "s", v: raw } : { t: "n", v: serial };
     }
@@ -576,6 +562,32 @@ const sheetRefOf = (sheetXml: XNode, extent: CellRange | undefined): CellRange |
   };
 };
 
+/** A numeric cell takes the number format its conditional formatting gives it (M3, 29/11/2026,
+ *  `xlsx-conditional-formats.ts`); built-in id 14 then no longer applies. */
+const applyConditionalNumberFormats = (
+  sheetXml: XNode,
+  workbook: SharedStringsAndStyles,
+  cells: Map<string, WorksheetCell>,
+): CellAddress[] => {
+  const unread: CellAddress[] = [];
+  const numericCount = numericCellCountOf(sheetXml, workbook.date1904);
+  const formats = conditionalFormatsOf(sheetXml, workbook.dxfFormatCodes ?? [], numericCount);
+  if (formats.outcomeOf === undefined && formats.overBounds === undefined) return unread;
+  for (const [reference, cell] of cells) {
+    if (cell.value.t !== "n") continue;
+    const address = parseCellReference(reference);
+    if (!address) continue;
+    // Past the bounds: nothing evaluated, the cell keeps its own format and counts as unread.
+    const outcome = formats.outcomeOf
+      ? formats.outcomeOf(address.rowIndex, address.columnIndex, cell.value.v)
+      : { abstained: true as const };
+    if (outcome.abstained) unread.push(address);
+    if (outcome.formatCode !== undefined)
+      cells.set(reference, { ...cell, formatCode: outcome.formatCode, isBuiltinNumFmt14: false });
+  }
+  return unread;
+};
+
 /** One worksheet part's cells. `sheetXml`: the part as the caller already
  *  parsed it (one inflate per part). */
 export async function readWorksheetCells(
@@ -591,6 +603,7 @@ export async function readWorksheetCells(
     extent: createExtentTracker(),
   };
   readRows(sheetXml, workbook, accumulator);
+  const conditionalFormatUnread = applyConditionalNumberFormats(sheetXml, workbook, accumulator.cells);
   const hiddenCols = hiddenColsOf(sheetXml);
   const merges = mergesOf(sheetXml);
   const hyperlinks = await hyperlinksOf(opcPackage, sheetPartPath, sheetXml);
@@ -603,6 +616,7 @@ export async function readWorksheetCells(
     hiddenColumns: hiddenCols,
     hyperlinks,
     formulasWithoutValue: [...accumulator.noValue.values()],
+    conditionalFormatUnread,
   };
 }
 

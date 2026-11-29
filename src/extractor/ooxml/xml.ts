@@ -10,7 +10,7 @@
 import { decodeXmlPart } from "../xml/decode";
 import { XmlParser } from "../xml/xml-parser";
 
-import { canonicalPrefixOf, MAX_XML_DEPTH, renamed } from "./prefixes";
+import { canonicalPrefixOf, MAX_XML_DEPTH, renamed, type PrefixScope } from "./prefixes";
 
 // Moved to the leaf `prefixes.ts` (our XML reader imports it there, never this module: `xml/import-direction.test.ts`);
 // re-exported so the importers of this module do not change.
@@ -116,7 +116,7 @@ export const textContentOf = (node: XNode): string =>
  * nothing binds — never mistaken for one it knows (review of 27/09/2026
  * night, finding 12; `objects.ts#chooseAlternateContentBranch` reads it).
  */
-const canonicalizeRequires = (value: string, scope: ReadonlyMap<string, string>): string =>
+const canonicalizeRequires = (value: string, scope: PrefixScope): string =>
   value
     .split(/\s+/)
     .filter((prefix) => prefix.length > 0)
@@ -126,24 +126,41 @@ const canonicalizeRequires = (value: string, scope: ReadonlyMap<string, string>)
     })
     .join(" ");
 
-/** The scope in force inside an element: `scope` plus the namespaces its own `xmlns` attributes declare (`scope` itself when none). */
-const withNamespaceDeclarations = (
-  attributeEntries: readonly (readonly [string, string])[],
-  scope: ReadonlyMap<string, string>,
-): ReadonlyMap<string, string> => {
-  let innerScope: Map<string, string> | undefined;
-  for (const [name, value] of attributeEntries) {
-    if (name !== "xmlns" && !name.startsWith("xmlns:")) continue;
-    innerScope ??= new Map(scope);
-    innerScope.set(name === "xmlns" ? "" : name.slice("xmlns:".length), value);
+/** The namespaces in scope while a part is canonicalised: ONE stack of bindings per prefix, pushed when an element
+ *  declares the prefix and popped when `canonicalize` leaves it, so a lookup is one step and each element costs only
+ *  its own declarations (fourth counter-review of 29/11/2026: copying the parent's scope at each declaring element cost
+ *  its size — 63 s for a 603 KB part — and a chain of links cost up to `MAX_XML_DEPTH` steps per lookup — 2 s for
+ *  481 KB). `xmlns=""` binds the default prefix to "" (no namespace), as XML Namespaces §6.2 says. */
+class NamespaceStacks implements PrefixScope {
+  private readonly bindings = new Map<string, string[]>();
+
+  get(prefix: string): string | undefined {
+    return this.bindings.get(prefix)?.at(-1);
   }
-  return innerScope ?? scope;
-};
+
+  /** Pushes an element's own declarations; answers the prefixes pushed, to pop when the element is left. */
+  enter(attributeEntries: readonly (readonly [string, string])[]): string[] {
+    const declared: string[] = [];
+    for (const [name, value] of attributeEntries) {
+      if (name !== "xmlns" && !name.startsWith("xmlns:")) continue;
+      const prefix = name === "xmlns" ? "" : name.slice("xmlns:".length);
+      let stack = this.bindings.get(prefix);
+      if (!stack) this.bindings.set(prefix, (stack = []));
+      stack.push(value);
+      declared.push(prefix);
+    }
+    return declared;
+  }
+
+  leave(declared: readonly string[]): void {
+    for (const prefix of declared) this.bindings.get(prefix)?.pop();
+  }
+}
 
 const canonicalizeAttributes = (
   attributeEntries: readonly (readonly [string, string])[],
   canonicalTag: string,
-  scope: ReadonlyMap<string, string>,
+  scope: PrefixScope,
 ): Record<string, string> =>
   Object.fromEntries(
     attributeEntries.map(([name, value]) => [
@@ -152,17 +169,19 @@ const canonicalizeAttributes = (
     ]),
   );
 
-const canonicalize = (nodes: readonly XNode[], scope: ReadonlyMap<string, string>): XNode[] =>
+const canonicalize = (nodes: readonly XNode[], scope: NamespaceStacks): XNode[] =>
   nodes.flatMap((node): XNode[] => {
     if ("#text" in node) return [node];
     const tag = qualifiedNameOf(node);
     if (tag === undefined) return [];
     const attributeEntries = Object.entries(attributesOf(node));
-    const innerScope = withNamespaceDeclarations(attributeEntries, scope);
-    const canonicalTag = renamed(tag, innerScope, false);
-    const canonicalNode: XNode = { [canonicalTag]: canonicalize(childNodesOf(node), innerScope) };
-    if (attributeEntries.length > 0)
-      canonicalNode[ATTRIBUTES_KEY] = canonicalizeAttributes(attributeEntries, canonicalTag, innerScope);
+    const declared = scope.enter(attributeEntries);
+    const canonicalTag = renamed(tag, scope, false);
+    const attributes =
+      attributeEntries.length > 0 ? canonicalizeAttributes(attributeEntries, canonicalTag, scope) : undefined;
+    const canonicalNode: XNode = { [canonicalTag]: canonicalize(childNodesOf(node), scope) };
+    scope.leave(declared);
+    if (attributes) canonicalNode[ATTRIBUTES_KEY] = attributes;
     return [canonicalNode];
   });
 
@@ -178,7 +197,7 @@ export const parseXml = (input: string | Uint8Array): XNode | undefined => {
   if (DECLARES_DTD.test(text)) throw new Error("docx-reader: a DTD declaration (forbidden by OPC)");
   const nodes = canonicalize(
     encoding === undefined ? xmlParser.parse(text) : xmlParser.parse(text, encoding),
-    new Map(),
+    new NamespaceStacks(),
   );
   return nodes.find((node) => qualifiedNameOf(node) !== undefined && !("#text" in node));
 };

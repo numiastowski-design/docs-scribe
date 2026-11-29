@@ -51,7 +51,7 @@ class FakeSlideImagePort implements SlideImagePort {
 /** A clock that never moves: no deck of these tests spends its time budget unless a test gives its own clock. */
 const STILL_CLOCK: Clock = { now: () => 0 };
 
-// MIKSUDOC « Spécification fonctionnelle » §9.3.4: a DIAGRAM slide of a Google Slides deck gets
+// the slide rules: a DIAGRAM slide of a Google Slides deck gets
 // Google's own image instead of our SVG; a stored .pptx never asks; any
 // refusal keeps the SVG. Made-up decks: two boxes joined by an arrow make a
 // diagram slide, one box alone a flow slide.
@@ -151,7 +151,7 @@ const thumbnail = (shade: number): Uint8Array =>
     Array.from({ length: 800 * 3 }, () => shade),
   )!;
 
-describe("extractPptx — Google's own image of a diagram slide (MIKSUDOC « Spécification fonctionnelle » §9.3.4)", () => {
+describe("extractPptx — Google's own image of a diagram slide (the slide rules)", () => {
   it("a diagram slide of a Google Slides deck is Google's PNG, followed by the same collapsed text; one pages call, one image call", async () => {
     const port = fakePort();
     port.setPages(PRESENTATION, [{ objectId: "p1", skipped: false }]);

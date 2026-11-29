@@ -1,9 +1,9 @@
 /** The contract for Google's own image of a Google Slides page, DECLARED by the reading library and implemented by the app: the
- *  deck's page ids, one page's picture, then whether the Drive file changed meanwhile (MIKSUDOC « Spécification fonctionnelle » §9.3.4).
+ *  deck's page ids, one page's picture, then whether the Drive file changed meanwhile (the slide rules).
  *  NOT here: which slide asks for one, nor the fallback to our drawing (`extractor/pptx.ts`), nor the real calls
- *  (`adapters/google-slides.ts`). `ports/slide-image.ts` re-exports these three types, so the app keeps ONE definition, at this address.
- *  Called by: `extractor/pptx.ts` reads through it; `ports/slide-image.ts` re-exports it to `orchestrator/doc-processor.ts`,
- *  `adapters/google-slides.ts` (implements it) and `sim/fake-slide-image.ts` (implements it). */
+ *  (the consumer's slide-image adapter). the publishing app re-exports these three types, so the app keeps ONE definition, at this address.
+ *  Called by: `extractor/pptx.ts` reads through it; the publishing app re-exports it to its own modules,
+ *  the consumer's slide-image adapter (implements it) and a test double (implements it). */
 
 /** One page of the deck, in deck order. `skipped`: the author hid it from
  *  the slideshow ("Skip slide"). */

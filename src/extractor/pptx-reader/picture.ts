@@ -5,9 +5,10 @@
  *  published: an external `r:link` (never fetched), a missing part, a video
  *  or a sound, a crop that cannot be applied.
  *  Its alternative text (`p:cNvPr descr`) is never read: a presentation's
- *  alt text is not published (25/09/2026).
+ *  alt text is not published (25/09/2026; rule « nothing invisible »,
+ *  attribute included: OOXML study M17, decided 29/11/2026).
  *  NOT here: the published width, capped by the file's own pixels and 744 px
- *  (`renderer/storage.ts#publishedImageWidthPx`), the group scale
+ *  (the publishing app's page writer), the group scale
  *  (`chOff`/`chExt`, applied in `pptx-reader/shapes.ts`), decoding a PNG
  *  (`extractor/png-decode.ts`) or encoding one (`extractor/png.ts`).
  *  Called by: `pptx-reader/shapes.ts`; its types by `pptx-reader/index.ts`. */
@@ -77,7 +78,7 @@ const WHOLE = 100_000;
  *  known, and at 90 a second generation adds no artefact visible at page
  *  size, while 95 to 100 roughly double the file for nothing a reader sees.
  *  A PNG would weigh several times more for a photograph
- *  (MIKSUDOC « Spécification fonctionnelle » §9.3.6). */
+ *  (the slide picture rules). */
 const JPEG_QUALITY = 90;
 
 /** The `a:videoFile`… elements of `p:nvPr` that make a `p:pic` a video or a sound. */

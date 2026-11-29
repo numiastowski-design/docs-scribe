@@ -41,7 +41,7 @@ async function assertNeverCrashesOnlyNamedFailure(bytes: Uint8Array): Promise<vo
   }
 }
 
-describe("extractPptx - corruption fuzzing, truncation (fuzz: extractors priority 1, MIKSUDOC « Spécification technique » §13)", () => {
+describe("extractPptx - corruption fuzzing, truncation (fuzz: extractors priority 1, the testing plan)", () => {
   it("truncating a real pptx at any byte percentage never crashes the process, only ever fails named", async () => {
     await fc.assert(
       fc.asyncProperty(
@@ -66,7 +66,7 @@ const PPTX_REQUIRED_PARTS = [
   "ppt/slides/_rels/slide1.xml.rels",
 ] as const;
 
-describe("extractPptx - corruption fuzzing, missing required ZIP part (fuzz: extractors priority 1, MIKSUDOC « Spécification technique » §13)", () => {
+describe("extractPptx - corruption fuzzing, missing required ZIP part (fuzz: extractors priority 1, the testing plan)", () => {
   it("a well-formed ZIP missing a required pptx part never crashes the process, only ever fails named", async () => {
     await fc.assert(
       fc.asyncProperty(
@@ -111,7 +111,7 @@ async function corruptSlideXmlAt(
   return new Uint8Array(await zip.generateAsync({ type: "uint8array" }));
 }
 
-describe("extractPptx - corruption fuzzing, malformed slide XML (fuzz: extractors priority 1, MIKSUDOC « Spécification technique » §13)", () => {
+describe("extractPptx - corruption fuzzing, malformed slide XML (fuzz: extractors priority 1, the testing plan)", () => {
   it("an unclosed tag, a raw control character, or an undefined entity injected anywhere in a slide's XML never crashes the process", async () => {
     await fc.assert(
       fc.asyncProperty(
@@ -134,7 +134,7 @@ describe("extractPptx - corruption fuzzing, malformed slide XML (fuzz: extractor
   });
 });
 
-describe("extractPptx - corruption fuzzing, broken slide .rels reference (fuzz: extractors priority 1, MIKSUDOC « Spécification technique » §13)", () => {
+describe("extractPptx - corruption fuzzing, broken slide .rels reference (fuzz: extractors priority 1, the testing plan)", () => {
   it("a slide relationship (image, chart, notes) pointing at a part that doesn't exist never crashes the process", async () => {
     await fc.assert(
       fc.asyncProperty(

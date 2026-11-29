@@ -2,7 +2,7 @@
  *  in `p:sldIdLst` order, each with its declared title and its other visible
  *  shapes (text, tables, charts and their data, other graphic frames,
  *  pictures, connectors), and the slide size. Speaker notes are never read:
- *  the page does not publish them (MIKSUDOC « Spécification fonctionnelle »). An
+ *  the page does not publish them (the product rules). An
  *  intermediate model, not yet an IR document.
  *  NOT here: the package layer (`ooxml/package.ts`), the XML tree
  *  (`ooxml/xml.ts`), what a shape holds (`pptx-reader/shapes.ts`), a
@@ -61,7 +61,7 @@ export interface PptxSlide {
    *  title is never guessed from the biggest text. */
   title?: string;
   /** The title is the previous VISIBLE slide's title, same text exactly
-   *  (both trimmed): it is not published again (MIKSUDOC « Spécification fonctionnelle » §9.3.1). */
+   *  (both trimmed): it is not published again (the slide rules). */
   isTitleRepeated: boolean;
   /** Every visible shape except the title shape, which is removed from
    *  the body even when blank. */
@@ -343,7 +343,7 @@ export interface ReadPptxOptions {
   detailCap?: number;
   /** The caps this reading applies (`lib/reader-limits.ts#ReaderLimits`): slide elements, the media byte allowance,
    *  the chart bounds. Absent: NONE — `NO_CAP`, nothing withheld (the app passes
-   *  `core/document-caps.ts#PRODUCT_READER_LIMITS`). */
+   *  the publishing app). */
   limits?: ReaderLimits | undefined;
 }
 

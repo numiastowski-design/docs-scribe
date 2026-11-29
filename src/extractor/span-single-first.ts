@@ -48,7 +48,7 @@ export const spanSingleFirstRows = (table: Table): Table => {
   // (revue 27/10/2026, tours 5 and 8).
   // THE SAME DEFINITION AS `lib/table-empty-parts.ts#hasContent`, the one the renderer uses to drop empty columns — written
   // here rather than imported because the library takes no NEW edge to the app (`library-boundary.test.ts`: a ceiling only goes
-  // down, and that file joins the library at step 2 of docs/PLAN-BIBLIOTHEQUE.md, where this copy is deleted). The two are
+  // down, and that file joins the library at step 2 of the library plan, where this copy is deleted). The two are
   // pinned EQUAL by `span-single-first.test.ts` (a test may import the app freely).
   const holdsContent = (c: { blocks: readonly IRBlock[] }): boolean =>
     c.blocks.some((b) => {

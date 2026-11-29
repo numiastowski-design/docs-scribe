@@ -1,10 +1,10 @@
 /** A .docx turned into an IR document by our own reader: its declared headings, lists, tables, text boxes, equations
  *  and notes, with the raw image bytes alongside, keyed by sha256, for a later step to persist
- *  (MIKSUDOC « Spécification technique » §5.4). Pure: no I/O beyond the bytes it is given.
+ *  (the reader design). Pure: no I/O beyond the bytes it is given.
  *  Decides: nothing of its own; it names the reading of a .docx file.
  *  NOT here: reading the WordprocessingML (`extractor/docx-reader/`), nor persisting the images
- *  (`orchestrator/doc-processor.ts`).
- *  Called by: `src/readers/dispatch.ts`, `tools/bench/render.ts`, `tools/ooxml-output-hash.ts`,
+ *  (the publishing app).
+ *  Called by: the consumer's reader dispatch, the consumer's measuring tools, the consumer's output-hash tool,
  *  `tools/structure-truth/run.ts`, `features/step-definitions/text-conservation.steps.ts`. */
 
 import type { PageLabelOverride } from "doc-ir";

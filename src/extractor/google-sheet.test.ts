@@ -4,7 +4,7 @@ import { extractGoogleSheet } from "./google-sheet";
 import type { GoogleSheetMeta } from "./google-sheet";
 
 // Real API responses (spreadsheets.get + values:batchGet), captured via a
-// throwaway probe against the actual Sheets API (C1 session log, STATUS.md)
+// throwaway probe against the actual Sheets API (C1 session log, the project record)
 // for the Google Sheets twin of fixtures/xlsx/04-Effectifs-Atria.xlsx (same
 // corpus item, published as a native Sheet — same tab names, same merge at
 // A9:D9 on "2026", same hidden "Archive-Interne" tab).
@@ -102,7 +102,7 @@ describe("extractGoogleSheet (real API data)", () => {
     expect(a).toEqual(b);
   });
 
-  // STATUS.md 31/08/2026 (Gemini consultation, data-exposure finding, same
+  // the project record 31/08/2026 (Gemini consultation, data-exposure finding, same
   // as xlsx.ts's own): a hidden row/column within an otherwise-visible tab
   // must be ignored. Field names (`rowMetadata[].hiddenByUser`,
   // `columnMetadata[].hiddenByUser`) confirmed live against the real Sheets

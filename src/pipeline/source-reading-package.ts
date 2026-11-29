@@ -17,7 +17,7 @@
  *  `source-reading-xlsx.ts`. */
 
 import { ReaderError } from "doc-ir";
-import { openPackage, readUnlessDamaged } from "../extractor/ooxml/package";
+import { openPackage, readUnlessDamaged, type OpcPackage } from "../extractor/ooxml/package";
 
 /** One node of the `preserveOrder` tree: `{ [tag]: children, ":@": attributes }`. */
 export type SourceNode = Record<string, unknown>;
@@ -40,9 +40,9 @@ export const textOf = (n: N): string =>
 
 export const openSourceParts = async (
   bytes: Uint8Array,
-): Promise<{ xmlOf: (path: string) => Promise<SourceNode | undefined> }> => {
+): Promise<{ xmlOf: (path: string) => Promise<SourceNode | undefined>; pkg: OpcPackage }> => {
   const pkg = await openPackage(bytes);
-  return { xmlOf: async (path) => await pkg.readXml(path) };
+  return { xmlOf: async (path) => await pkg.readXml(path), pkg };
 };
 
 /** A STYLES part read tolerantly: unreadable (corrupt stream, XML that does not parse) comes back as absent, as the extractors

@@ -1,5 +1,5 @@
 /** Behaviour tests for `readDocxConservationSource`
- *  (MIKSUDOC « Spécification technique » T11): a real docx yields a
+ *  (the word-conservation design): a real docx yields a
  *  usable declared-format source, and a read that cannot be trusted becomes
  *  a named failure — never a thrown error, never a reason not to publish
  *  (21/09/2026). `readSource`/`wordsOf` themselves are exercised

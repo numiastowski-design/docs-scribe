@@ -60,6 +60,7 @@ import {
   type XNode,
 } from "../ooxml/xml";
 import { spanSingleFirstRows } from "../span-single-first";
+import { type BindingResolver } from "../ooxml/data-binding";
 
 /** One complex field being read: its instruction text (w:instrText) until
  *  `separate`, then its displayed result until `end` — or, for a table of
@@ -191,7 +192,7 @@ export interface ReadContext {
    *  its bytes for the result. */
   readonly imageLookup: ImageLookup;
   /** Registers a drawing's own shapes-picture (D2 of
-   *  MIKSUDOC « Spécification fonctionnelle » §9.5, `docx-reader/shapes.ts`) — a
+   *  the drawing rules, `docx-reader/shapes.ts`) — a
    *  synthesized SVG, unlike `imageLookup` above (an embedded relationship). */
   readonly drawingImage: DrawingImageRegistrar;
   /** How many of a drawing's declared shapes are not in its picture, called
@@ -228,12 +229,14 @@ export interface ReadContext {
   /** Bookmarks as Confluence anchors, shared by every story of the document. */
   readonly anchors: AnchorState;
   /** The caps this reading applies (`lib/reader-limits.ts#ReaderLimits`); absent: NONE — `NO_CAP`, nothing withheld
-   *  (the app passes `core/document-caps.ts#PRODUCT_READER_LIMITS`; corrected 10/11/2026). */
+   *  (the publishing app passes its product limits; corrected 10/11/2026). */
   readonly limits?: ReaderLimits | undefined;
   /** The document's largest page: a floating drawing wholly outside it is
    *  not displayed, so not published (`objects.ts#isOffPage`). Absent: no
    *  drawing is dropped. */
   readonly page?: PageSize | undefined;
+  /** The Custom XML Data parts, for a content control bound to data (`boundContent`). Absent: every control shows its cache. */
+  readonly boundValueOf?: BindingResolver | undefined;
   /** Whether a picture (`r:embed`) of this part is a 1×1 pixel, measured
    *  ahead (`index.ts`): such a Fallback picture is junk, never published. */
   readonly isPixelImage?: ((relId: string) => boolean) | undefined;
@@ -265,6 +268,27 @@ export const withFreshFields = (ctx: ReadContext): ReadContext => ({ ...ctx, fie
 /** sdt: a content control's content (sdtContent); its properties
  *  (sdtPr) say what the control is, never what the page shows. */
 const sdtContent = (sdt: XNode): XNode | undefined => findChild(sdt, "w:sdtContent");
+
+/** The content a PLAIN-TEXT control (`w:text`, ECMA-376 Part 1 §17.5.2.44) bound to data shows in a paragraph
+ *  (§17.5.2.6 `dataBinding`: the bound element's contents replace the run content; `ooxml/data-binding.ts`): one run
+ *  with the control's run properties (§17.5.2.27 `sdtPr/rPr`), a line break for each line feed. Undefined — the cache
+ *  stands — when the mapping does not resolve, or resolves to an empty value (Word then shows the placeholder, which is
+ *  the cache). Limit: a date, a list, a check box or rich text keeps its cache: its displayed form is not the bound
+ *  value. */
+const boundContent = (sdt: XNode, ctx: ReadContext): XNode | undefined => {
+  const sdtPr = findChild(sdt, "w:sdtPr");
+  if (!sdtPr || !findChild(sdtPr, "w:text") || !ctx.boundValueOf) return undefined;
+  const value = ctx.boundValueOf(sdtPr);
+  if (value === undefined || value.length === 0) return undefined;
+  const rPr = findChild(sdtPr, "w:rPr");
+  const pieces: XNode[] = value
+    .split("\n")
+    .flatMap((line, index) => [
+      ...(index > 0 ? [{ "w:br": [] }] : []),
+      { "w:t": [{ "#text": line }], ":@": { "xml:space": "preserve" } },
+    ]);
+  return { "w:sdtContent": [{ "w:r": [...(rPr ? [rPr] : []), ...pieces] }] };
+};
 
 /** docPartGallery "Table of Contents" inside sdtPr/docPartObj: the
  *  control IS the document's table of contents. */
@@ -391,7 +415,7 @@ const afterPieces = (
 const shapePictureBlocks = (drawing: XNode, ctx: ReadContext): IRBlock[] => {
   // D2's picture goes FIRST — before any of the drawing's own pictures or
   // text boxes below — the image, then the words (D3,
-  // MIKSUDOC « Spécification fonctionnelle » §9.5). How many shapes it leaves out is
+  // the drawing rules). How many shapes it leaves out is
   // reported as DATA (dashboard), never as a block on the page.
   const shapePicture = drawShapeBlocks(drawing, ctx.drawingImage, ctx.limits);
   if (shapePicture.shapesNotDrawn > 0) ctx.reportShapesNotDrawn(shapePicture.shapesNotDrawn);
@@ -592,10 +616,11 @@ const appendRunChild = (
       break;
     // A VML text box: its paragraphs follow the paragraph, like a
     // DrawingML one. Reached outside mc:AlternateContent, or inside its
-    // Fallback when no Choice is one the reader understands. Limit: a VML box is
-    // never judged hidden or off the page — it is always published.
+    // Fallback when no Choice is one the reader understands. A shape wholly
+    // off the page gives nothing (`objects.ts#isVmlOffPage`). Limit: a VML box
+    // is never judged hidden.
     case "w:pict": {
-      const blocks = readVmlTextBoxes(childNode).flatMap((box) => readBlocks(box, ctx));
+      const blocks = readVmlTextBoxes(childNode, ctx.page).flatMap((box) => readBlocks(box, ctx));
       for (const block of blocks) ctx.textBoxBlocks?.add(block);
       if (blocks.length > 0) pieces.push({ kind: "after", blocks, anchor: undefined });
       break;
@@ -672,7 +697,7 @@ const paragraphContent = (container: XNode, ctx: ReadContext, scope: InlineScope
       return chooseAlternate(childNode, ctx.isPixelImage, (branch) => paragraphContent(branch, ctx, scope));
     }
     if (tag === "w:sdt") {
-      const content = sdtContent(childNode);
+      const content = boundContent(childNode, ctx) ?? sdtContent(childNode);
       return content ? paragraphContent(content, ctx, scope) : [];
     }
     if (tag === "w:fldSimple") return fldSimplePieces(childNode, ctx, scope);
@@ -932,7 +957,7 @@ const numberingOf = (
  * w:jc, on the paragraph or else from its style chain: the alignment the page
  * keeps (24/09/2026). right and end → right, center → center; left, start,
  * both, distribute and the rest → nothing (left is the page's default;
- * justify is not kept by Confluence, docs/PLATFORM-STATUS.md §43).
+ * justify is not kept by Confluence, a platform fact observed on the target wiki).
  * Limit: `end` is read as right, so a right-to-left paragraph (w:bidi), where
  * it would flip, comes out on the wrong side.
  */
@@ -1153,7 +1178,7 @@ const tableRowCells = (
     if (vMerge === "continue" && above && (above.colspan ?? 1) === span) {
       above.rowspan = (above.rowspan ?? 1) + 1;
       // The continuation's content is dropped: Word does not show it (rule « nothing invisible »,
-      // docs/PLATFORM-STATUS.md §67, observed by 09/10/2026), so it is not published either. It is not even read:
+      // a platform fact observed on the target wiki by 09/10/2026), so it is not published either. It is not even read:
       // a note call or a bookmark in it must leave no footnote and no link target behind (nor advance list numbering).
     } else {
       const cell: TableCell = {

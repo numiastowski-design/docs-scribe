@@ -1,4 +1,4 @@
-/** Where a workbook chart's values are read when the file wrote none (docs/CONCEPTION-GRAPHIQUE-SANS-CACHE.md).
+/** Where a workbook chart's values are read when the file wrote none (the design notes).
  *  A chart part names its data by address (`c:f`) and, optionally, caches the values (ECMA-376 Part 1 §21.2.2.120 `numRef`, §21.2.2.123
  *  `numCache`, §21.2.2.199 `strRef`); Google Sheets writes the address and no cache. Decides: the closed grammar of an address we read
  *  (`parseChartReference`: a sheet name, then one cell or a range of ONE row or ONE column; everything else is refused) and the points a

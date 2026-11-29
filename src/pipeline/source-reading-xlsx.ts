@@ -1,12 +1,12 @@
 /** The second, independent reading of a .xlsx workbook that becomes its
- *  conservation source (MIKSUDOC « Spécification technique » T11):
+ *  conservation source (the word-conservation design):
  *  one unit per sheet, in workbook order, its STRING CELLS' words read
  *  straight off the zip (parts opened through `openSourceParts` of
  *  `source-reading-package.ts`, the extractor's bounded bytes layer) — never through `extractor/xlsx.ts`,
  *  `extractor/xlsx-cells.ts` nor `extractor/xlsx-parts.ts` (SheetJS is gone
  *  since 2032fbd; the extractor has its own cell reader), so an extractor
  *  bug cannot pass its own check. Moved here, unchanged in its reading
- *  rules, from the app's `conservation/no-word-lost.test.ts` (§4 of the conception): that
+ *  rules, from the consumer's word-conservation tests (§4 of the conception): that
  *  test now imports `readXlsxSource` from here instead of keeping its own
  *  copy — one reader, not two.
  *
@@ -100,10 +100,17 @@
  *  `readKeptCells`), the merges (`readMergeRanges`), which sheets take a TAB SLOT (`slotOf`, mirroring the page), where each numeric cell
  *  lands on the page (`placeCells`), and the STRUCTURE the control compares — including the cells the single-first-cell rule absorbs, read
  *  from the sheet's own table parts and frozen pane (`readHeaderDeclaration`, `tableHeaderSpans`, `frozenHeaderRow`).
- *  Called by: `src/readers/dispatch.ts`, for `xlsx`.
- *  the app's `conservation/no-word-lost.test.ts` imports `readXlsxSource`. */
+ *  Called by: the consumer's reader dispatch, for `xlsx`.
+ *  the consumer's word-conservation tests imports `readXlsxSource`. */
 
 import { type ReaderLimits } from "doc-ir";
+import { isDate1904Workbook, serialOfIsoDate, writeNumberCell } from "../extractor/xlsx-number-format";
+import {
+  conditionalFormatsOf,
+  dxfFormatCodesOf,
+  numericCellCountOf,
+  type ConditionalFormats,
+} from "../extractor/xlsx-conditional-formats";
 import { NO_CAP } from "doc-ir/internal";
 import {
   addChartTable,
@@ -276,6 +283,8 @@ const isDateTimeCode = (code: string): boolean => {
 interface XlsxStyles {
   cellXfs: readonly number[];
   numFmts: ReadonlyMap<number, string>;
+  /** The number format code of each differential format, for conditional formatting (`dxfFormatCodesOf`). */
+  dxfCodes: readonly (string | undefined)[];
 }
 
 const readStyles = async (xmlOf: (path: string) => Promise<N | undefined>): Promise<XlsxStyles> => {
@@ -291,7 +300,7 @@ const readStyles = async (xmlOf: (path: string) => Promise<N | undefined>): Prom
   const cellXfs = (cellXfsEl ? kidsOf(cellXfsEl).filter((c) => tagOf(c) === "xf") : []).map((xf) =>
     Number(attrOf(xf, "numFmtId") ?? "0"),
   );
-  return { cellXfs, numFmts };
+  return { cellXfs, numFmts, dxfCodes: styles ? dxfFormatCodesOf(styles) : [] };
 };
 
 /** The number-format CODE of a cell's style: the workbook's custom code, or
@@ -364,15 +373,33 @@ const codeHides = (code: string | undefined, kind: "positive" | "negative" | "ze
  *  date (always positive here) or a text under an empty 4th section. The
  *  extractor publishes no text for it and drops it from the kept grid, so it
  *  is never expected, nor does it keep its row or column. */
-const hiddenByFormat = (cell: N, styles: XlsxStyles): boolean => {
-  const code = formatCodeOf(cell, styles);
+const hiddenByFormat = (
+  cell: N,
+  styles: XlsxStyles,
+  date1904: boolean,
+  conditionalCode: string | undefined,
+): boolean => {
+  const code = conditionalCode ?? formatCodeOf(cell, styles);
   if (code === undefined) return false;
   const t = attrOf(cell, "t");
-  if (t === "d") return codeHides(code, "positive");
+  if (t === "d") {
+    // The same number the page writes (`serialOfIsoDate`) and the same decision as for a number below (M1, 29/11/2026).
+    // The workbook's date system is the page's (`isDate1904Workbook`, ECMA-376 §18.2.28).
+    const v = first(cell, "v");
+    const serial = v === undefined ? undefined : serialOfIsoDate(textOf(v), date1904);
+    const outcome = serial === undefined ? undefined : writeNumberCell(serial, code, date1904);
+    if (outcome !== undefined && "unwritten" in outcome && outcome.unwritten === "code") return true;
+    return codeHides(code, "positive");
+  }
   if (t === undefined || t === "n") {
     const v = first(cell, "v");
     const value = v === undefined ? NaN : Number(textOf(v));
     if (!Number.isFinite(value)) return false;
+    // M1 (29/11/2026): a code outside what the formatter writes publishes the cell empty, counted on the page
+    // (`number-format-unsupported`). Whether the code is ours is the formatter's own answer — the one module this
+    // reading shares for numbers (`source-reading-independence.test.ts`), asked for presence, never for text.
+    const outcome = writeNumberCell(value, code, date1904);
+    if ("unwritten" in outcome && outcome.unwritten === "code") return true;
     return codeHides(code, value < 0 ? "negative" : value === 0 ? "zero" : "positive");
   }
   return t === "s" || t === "inlineStr" || t === "str" ? codeHides(code, "text") : false;
@@ -455,6 +482,8 @@ interface WorkbookParts {
   relTargets: ReadonlyMap<string, string>;
   shared: readonly string[];
   styles: XlsxStyles;
+  /** The workbook's date system, read by the page's own function (`isDate1904Workbook`). */
+  date1904: boolean;
 }
 
 const readWorkbookParts = async (xmlOf: XmlOf): Promise<WorkbookParts> => {
@@ -476,7 +505,7 @@ const readWorkbookParts = async (xmlOf: XmlOf): Promise<WorkbookParts> => {
   // ONE styles read for the whole workbook (like `shared` above): a numeric
   // cell's date-or-not classification needs it, never its formatted text.
   const styles = await readStyles(xmlOf);
-  return { workbook, relTargets, shared, styles };
+  return { workbook, relTargets, shared, styles, date1904: isDate1904Workbook(workbook) };
 };
 
 /** A sheet this reading holds no words nor cells of: hidden, past the tab cap, a chartsheet or a worksheet whose part is missing. */
@@ -557,13 +586,41 @@ const collectCandidates = (
     kept.numericCandidates.push({ ref: `${colLetters(colNum)}${rowNum}`, rowNum, colNum, cause });
 };
 
+/** The number the page formats a cell from (`xlsx-cells.ts#readCellValue`): the serial of a `t="d"` cell
+ *  (`serialOfIsoDate`), the finite number of any type the page reads as a number; undefined otherwise. */
+const numericValueOf = (cell: N, date1904: boolean): number | undefined => {
+  const t = attrOf(cell, "t");
+  if (t === "s" || t === "inlineStr" || t === "str" || t === "b" || t === "e") return undefined;
+  const v = first(cell, "v");
+  const raw = v === undefined ? "" : textOf(v);
+  if (raw.trim().length === 0) return undefined;
+  if (t === "d") return serialOfIsoDate(raw, date1904);
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : undefined;
+};
+
+/** The number format conditional formatting gives a numeric cell (M3, review 29/11/2026): the page's own decision
+ *  (`extractor/xlsx-conditional-formats.ts`, the standard's rule shared like the formatter), so a rule that hides or
+ *  empties the number on the page leaves the cell expected nowhere. */
+const conditionalCodeOf = (
+  cell: N,
+  at: { rowNum: number; colNum: number },
+  conditional: ConditionalFormats,
+  date1904: boolean,
+): string | undefined => {
+  if (!conditional.outcomeOf || !Number.isFinite(at.rowNum)) return undefined;
+  const value = numericValueOf(cell, date1904);
+  return value === undefined ? undefined : conditional.outcomeOf(at.rowNum - 1, at.colNum - 1, value).formatCode;
+};
+
 /** The cells of one row of the sheet data. */
 const readRowCells = (
   kept: KeptCells,
   row: N,
   rowNum: number,
   hiddenCols: ReadonlySet<number>,
-  parts: Pick<WorkbookParts, "shared" | "styles">,
+  parts: Pick<WorkbookParts, "shared" | "styles" | "date1904">,
+  conditional: ConditionalFormats,
 ): void => {
   const rowHidden = attrOf(row, "hidden") === "1" || attrOf(row, "hidden") === "true";
   let previousCol = 0;
@@ -574,7 +631,8 @@ const readRowCells = (
     if (!cellIsFilled(cell, parts.shared)) continue;
     // Shows nothing, so the published table has no cell there and the
     // kept grid drops its line: same as an unfilled cell.
-    if (hiddenByFormat(cell, parts.styles)) continue;
+    const conditionalCode = conditionalCodeOf(cell, { rowNum, colNum }, conditional, parts.date1904);
+    if (hiddenByFormat(cell, parts.styles, parts.date1904, conditionalCode)) continue;
     // The trim `sheet-grid.ts#keptLinesOf` applies in production: a
     // filled cell in a hidden row OR column keeps NEITHER line — the
     // row is not "kept" just because a hidden column happens to fill
@@ -590,7 +648,7 @@ const readRowCells = (
 const readKeptCells = (
   ws: N,
   hiddenCols: ReadonlySet<number>,
-  parts: Pick<WorkbookParts, "shared" | "styles">,
+  parts: Pick<WorkbookParts, "shared" | "styles" | "date1904">,
 ): KeptCells => {
   const kept: KeptCells = {
     keptRows: new Set(),
@@ -601,10 +659,13 @@ const readKeptCells = (
     keptCells: [],
   };
   const sheetData = first(ws, "sheetData");
+  const rows = sheetData ? kidsOf(sheetData).filter((c) => tagOf(c) === "row") : [];
+  // The page's own count (`numericCellCountOf`), so the work bound decides the same on both sides.
+  const conditional = conditionalFormatsOf(ws, parts.styles.dxfCodes, numericCellCountOf(ws, parts.date1904));
   // §18.3.1.73 row@r and §18.3.1.4 c@r are optional: an absent one is the
   // next after its predecessor (the extractor's rule, `xlsx-cells.ts`).
   let previousRow = 0;
-  for (const row of sheetData ? kidsOf(sheetData).filter((c) => tagOf(c) === "row") : []) {
+  for (const row of rows) {
     const declaredRow = Number(attrOf(row, "r"));
     const rowNum = Number.isInteger(declaredRow) && declaredRow >= 1 ? declaredRow : previousRow + 1;
     previousRow = rowNum;
@@ -613,7 +674,7 @@ const readKeptCells = (
     // plan, where this copy goes). The page's `xlsx-cells.ts` uses the helper, and the frozen-header abstention of
     // `declaredHeaderRowsOf` needs the two to agree — pinned by the hidden-row tests of this reading (revue 27/10, tour 9).
     if (attrOf(row, "hidden") === "1" || attrOf(row, "hidden") === "true") kept.hiddenRows.add(rowNum);
-    readRowCells(kept, row, rowNum, hiddenCols, parts);
+    readRowCells(kept, row, rowNum, hiddenCols, parts, conditional);
   }
   return kept;
 };
@@ -863,7 +924,7 @@ const addChartTables = async (
  * cells, hidden rows and columns never walked, a chartsheet (no
  * `worksheets/` target) carrying no cell words of its own. See this file's
  * header for the full rule-by-rule rationale (moved here unchanged from
- * the app's `conservation/no-word-lost.test.ts`, plus the cap/withhold facts lot E adds).
+ * the consumer's word-conservation tests, plus the cap/withhold facts lot E adds).
  */
 /** THE SLOTS MIRROR THE PAGE'S (`extractor/xlsx.ts#open`, revue 27/10/2026 tour 6): a relationship of an unrecognised kind,
  *  and a worksheet whose part is GONE, get no tab on the page, so they take no tab slot here either — counting them pushed the
@@ -922,7 +983,7 @@ export const readXlsxSource = async (bytes: Uint8Array, limits?: ReaderLimits): 
 };
 
 /**
- * The xlsx conservation source (MIKSUDOC « Spécification technique » T11, lot E): one unit per sheet the workbook declares, in workbook order.
+ * The xlsx conservation source (the word-conservation design, lot E): one unit per sheet the workbook declares, in workbook order.
  * `deliberateRemovals` stays empty — like pptx (lot D), the cap/withhold/
  * hidden facts become `excludedUnits` directly, never a literal text the
  * page repeats that would need budgeting back in. A read that cannot be

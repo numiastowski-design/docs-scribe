@@ -1,4 +1,4 @@
-/** Product rule « Rien d'invisible » (STATUS 00 ter): what is hidden (sheet, row, column) must not influence what is published.
+/** Product rule « Rien d'invisible » (decision 00 ter): what is hidden (sheet, row, column) must not influence what is published.
  *  The language that writes the booleans (VRAI/FAUX vs TRUE/FALSE) is detected from the VISIBLE strings only.
  *  Strings are shared strings (the usual writer), the only form that was read whole, hidden or not.
  *  Run: npx vitest run --project=main src/extractor/xlsx.booleans-language-hidden.test.ts */

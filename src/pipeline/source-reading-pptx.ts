@@ -1,15 +1,15 @@
 /** The second, independent reading of a PowerPoint file — or a Google Slides
- *  export, which arrives as the same bytes (`src/readers/dispatch.ts`) — that
- *  becomes its conservation source (MIKSUDOC « Spécification technique » T11, lot D): one unit per VISIBLE slide (`p:sld@show` never "0"), its
+ *  export, which arrives as the same bytes (the consumer's reader dispatch) — that
+ *  becomes its conservation source (the word-conservation design, lot D): one unit per VISIBLE slide (`p:sld@show` never "0"), its
  *  words read straight off the zip — never through `extractor/pptx` nor
  *  `extractor/pptx-reader/**`, so an extractor bug cannot pass its own check.
- *  Moved here, unchanged in its reading rules, from the app's `conservation/no-word-lost.test.ts`
+ *  Moved here, unchanged in its reading rules, from the consumer's word-conservation tests
  *  (§4 of the conception): that test now imports `readPptxSource` from here
  *  instead of keeping its own copy — one reader, not two.
  *
  *  DECLARED removals (never read as tokens, so never reported missing) are
  *  decided from THIS READING'S OWN facts — never from page wording (since
- *  docs/CONCEPTION-CARTE-ET-REMARQUES.md lot A, 29/09/2026, the page carries
+ *  the design notes, 29/09/2026, the page carries
  *  no remark at all; notices live on the dashboard):
  *   - a slide past `MAX_PRESENTATION_TABS`, by this reading's own count of
  *     VISIBLE slides (mirrors `extractPptx`'s cap on shown slides);
@@ -28,7 +28,7 @@
  *  (`declared-format-conservation.ts#diagramTextWords`). Our
  *  own composed text (`Slide N` tab titles and diagram section labels) needs
  *  no exclusion: production only checks for MISSING source words, never for
- *  extra page words (MIKSUDOC « Spécification technique » T11).
+ *  extra page words (the word-conservation design).
  *  A table the page does not publish (over the column or row cap, `lib/table-width-cap.ts#tableExceedsCaps` via
  *  `source-reading-table.ts`, counted from this reading's own XML) expects none of its words.
  *
@@ -37,9 +37,9 @@
  *  NOT here: comparing the source against the published page
  *  (`pipeline/declared-format-conservation.ts`, `pipeline/structure-conservation.ts`), the pptx EXTRACTOR itself
  *  (`extractor/pptx.ts`, `extractor/pptx-reader/**`).
- *  Called by: `src/readers/dispatch.ts`, for `pptx` (native decks and Google
+ *  Called by: the consumer's reader dispatch, for `pptx` (native decks and Google
  *  Slides exports alike — same bytes, same reader).
- *  the app's `conservation/no-word-lost.test.ts` imports `readPptxSource`. */
+ *  the consumer's word-conservation tests imports `readPptxSource`. */
 
 import { type ReaderLimits } from "doc-ir";
 import { NO_CAP } from "doc-ir/internal";
@@ -61,6 +61,12 @@ import {
 import { createBulletReader } from "./source-structure-pptx";
 import { addHeading } from "./structure-counts";
 import { resolveTarget } from "../extractor/ooxml/package";
+import {
+  imageOnlyFallback,
+  POWERPOINT_TEXT_TAGS,
+  POWERPOINT_UNDERSTOOD,
+  renderedBranch,
+} from "../extractor/markup-compat";
 import { chartReadOf, type ChartRead } from "./source-reading-chart";
 import { smartArtPieces, smartArtRelIds } from "./source-reading-smartart";
 import { placeRowCells, tableWithheld, type CoveredRange, type GridRow, type LayoutCell } from "./source-reading-table";
@@ -168,18 +174,23 @@ const GROUP_PROPERTIES = new Set(["p:nvGrpSpPr", "p:grpSpPr", "p:extLst"]);
 
 /** A slide's STRUCTURAL element count: every element counts, a group counts
  *  itself then its members, an `mc:AlternateContent` counts once, as the
- *  larger of its two variants — the same ranking as `countElements` in
+ *  larger of the branch PowerPoint renders and the image-only Fallback it may
+ *  give way to — the same ranking as `countElements` in
  *  `pptx-reader/shapes.ts`, reimplemented here rather than imported (this
- *  reading's independence from the extractor, `core/import-boundaries.test.ts`). */
+ *  reading's independence from the extractor, `source-reading-independence.test.ts`).
+ *  Which branch is rendered is NOT a rule of this reading but ECMA-376 Part 3's
+ *  (Markup Compatibility, AlternateContent), so it is the page's own function
+ *  (`extractor/markup-compat.ts`, 29/11/2026): a copy could only drift and count
+ *  as lost the words of a branch the page rightly did not publish. */
 const countElements = (tree: N): number => {
   let count = 0;
   for (const element of kidsOf(tree)) {
     const tag = tagOf(element);
     if (tag === "" || tag === "#text" || GROUP_PROPERTIES.has(tag)) continue;
     if (tag === "mc:AlternateContent") {
-      const choice = first(element, "mc:Choice");
-      const fallback = first(element, "mc:Fallback");
-      count += Math.max(choice ? countElements(choice) : 0, fallback ? countElements(fallback) : 0);
+      const branch = renderedBranch(element, POWERPOINT_UNDERSTOOD);
+      const fallback = branch ? imageOnlyFallback(element, branch, POWERPOINT_TEXT_TAGS) : undefined;
+      count += Math.max(branch ? countElements(branch) : 0, fallback ? countElements(fallback) : 0);
       continue;
     }
     count++;
@@ -214,13 +225,14 @@ export interface PptxSourceReading {
  * The source words, read independently: each VISIBLE slide's `p:sp` text
  * bodies, `p:graphicFrame` tables (every cell not absorbed by a merge) and
  * charts (their part: titles, series names, categories, values), groups
- * walked into, the first `mc:Choice` of an `mc:AlternateContent`. Left out,
- * each a decision of the lot (MIKSUDOC « Spécification fonctionnelle » §9.3, STATUS decisions
+ * walked into, the branch of an `mc:AlternateContent` PowerPoint renders (the
+ * first `mc:Choice` whose `Requires` it understands, else the `mc:Fallback`). Left out,
+ * each a decision of the lot (the slide rules, the decisions
  * (2), (9), (10), (11)), not a tolerance: hidden slides and hidden shapes
- * (`hidden` on `p:cNvPr`), `mc:Fallback`, speaker notes, alt text, layouts
+ * (`hidden` on `p:cNvPr`), the `mc:AlternateContent` branch not rendered, speaker notes, alt text, layouts
  * and masters, a merged-away cell, OLE/other
  * frames (never walked, matching `extractor/pptx.ts`'s markers standing for
- * them instead; a SmartArt frame's words ARE expected, source-reading-smartart.ts). See the app's `conservation/no-word-lost.test.ts` for the fixture-level
+ * them instead; a SmartArt frame's words ARE expected, source-reading-smartart.ts). See the consumer's word-conservation tests for the fixture-level
  * rationale (moved here unchanged, this file's header).
  */
 export const readPptxSource = async (bytes: Uint8Array, limits?: ReaderLimits): Promise<PptxSourceReading> => {
@@ -406,8 +418,9 @@ export const readPptxSource = async (bytes: Uint8Array, limits?: ReaderLimits): 
       for (const el of kidsOf(t)) {
         const tag = tagOf(el);
         if (tag === "mc:AlternateContent") {
-          const choice = first(el, "mc:Choice");
-          if (choice) await walk(choice, topLevel);
+          // The branch PowerPoint renders (`countElements`): an image-only Fallback holds no word to expect.
+          const branch = renderedBranch(el, POWERPOINT_UNDERSTOOD);
+          if (branch) await walk(branch, topLevel);
           continue;
         }
         if (hidden(el)) continue;
@@ -456,7 +469,7 @@ export const readPptxSource = async (bytes: Uint8Array, limits?: ReaderLimits): 
 };
 
 /**
- * The pptx / Google-Slides conservation source (MIKSUDOC « Spécification technique » T11, lot D): one unit per visible slide, in deck order. `deliberateRemovals`
+ * The pptx / Google-Slides conservation source (the word-conservation design, lot D): one unit per visible slide, in deck order. `deliberateRemovals`
  * stays empty — unlike the notice LINES `page-messages.ts` composes for a
  * capped or withheld slide, nothing here is a literal text the page repeats
  * that would need budgeting back in; the declared removals instead never

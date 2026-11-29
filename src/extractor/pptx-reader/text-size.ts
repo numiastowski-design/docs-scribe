@@ -1,6 +1,6 @@
 /** The size a PLACEHOLDER's run inherits when its `a:rPr` writes no `sz`,
  *  for the slide drawing only (29/09/2026 — lifts the limit of
- *  MIKSUDOC « Spécification fonctionnelle » §9.3.7): per paragraph level (`a:pPr lvl`, 0-based →
+ *  the slide text rules): per paragraph level (`a:pPr lvl`, 0-based →
  *  `a:lvl{n+1}pPr/a:defRPr sz`), the first size written along the chain
  *  PowerPoint reads — the shape's own `a:lstStyle`, then the layout's
  *  placeholder (by `idx`, else by `type`), the master's placeholder of that

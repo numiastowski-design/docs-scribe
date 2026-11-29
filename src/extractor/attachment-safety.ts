@@ -3,8 +3,8 @@
  *  one definition in `ooxml/package.ts`). Nothing is inflated; local headers and the directory are all that is read. Past a ceiling,
  *  or for the overlapping-entries bomb, the file is refused `FILE_UNSAFE`. A zip our layer refuses for any other reason is merely damaged
  *  (not hostile): the user asked for the file as it is, so it passes.
- *  NOT here: inflating or reading any part (`zip/zip-package.ts`, the readers), the failure record (`orchestrator/doc-processor.ts`).
- *  Called by: `orchestrator/doc-processor.ts`. */
+ *  NOT here: inflating or reading any part (`zip/zip-package.ts`, the readers), the failure record (the publishing app).
+ *  Called by: the publishing app. */
 import { ReaderError } from "doc-ir";
 import { PACKAGE_MAX_BYTES, PART_MAX_BYTES } from "./ceilings";
 import { ENTRIES_OVERLAP_REASON } from "./zip/local-headers";

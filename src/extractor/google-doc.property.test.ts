@@ -37,7 +37,7 @@ async function assertNeverCrashesOnlyNamedFailure(bytes: Uint8Array): Promise<vo
   }
 }
 
-describe("extractGoogleDoc - corruption fuzzing, truncated/empty response (fuzz: extractors priority 1, MIKSUDOC « Spécification technique » §13)", () => {
+describe("extractGoogleDoc - corruption fuzzing, truncated/empty response (fuzz: extractors priority 1, the testing plan)", () => {
   it("truncating the export at any byte percentage, or an entirely empty zip, never crashes the process", async () => {
     await fc.assert(
       fc.asyncProperty(fc.integer({ min: 0, max: 99 }), async (percent) => {
@@ -52,7 +52,7 @@ describe("extractGoogleDoc - corruption fuzzing, truncated/empty response (fuzz:
   });
 });
 
-describe("extractGoogleDoc - corruption fuzzing, ZIP without the expected part (fuzz: extractors priority 1, MIKSUDOC « Spécification technique » §13)", () => {
+describe("extractGoogleDoc - corruption fuzzing, ZIP without the expected part (fuzz: extractors priority 1, the testing plan)", () => {
   it("a well-formed ZIP without its main document part, or without the package relationships, only ever fails named", async () => {
     for (const missing of [MAIN_PART, "_rels/.rels"]) {
       const zip = await JSZip.loadAsync(FIXTURE_BYTES);

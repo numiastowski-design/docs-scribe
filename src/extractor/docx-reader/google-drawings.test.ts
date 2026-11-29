@@ -1,4 +1,4 @@
-// D2 voie A (MIKSUDOC « Spécification fonctionnelle » §9.5): Google's own image of a
+// D2 voie A (the drawing rules): Google's own image of a
 // drawing, taken from the zipped HTML export (`files.export`,
 // application/zip — https://developers.google.com/workspace/drive/api/guides/ref-export-formats),
 // replaces our SVG only when ONE image of that export matches the drawing by

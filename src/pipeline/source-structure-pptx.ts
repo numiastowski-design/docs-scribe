@@ -1,4 +1,4 @@
-/** The list-item rule of the pptx second reading (`docs/CONCEPTION-CONTROLE-STRUCTURE.md` section 3.2, choice C3): whether a paragraph is a list item,
+/** The list-item rule of the pptx second reading (the design notes, choice C3): whether a paragraph is a list item,
  *  by the bullet it WRITES (`a:pPr` holding `a:buChar`, `a:buBlip` or `a:buAutoNum`; `a:buNone` is no list) or, when it writes none, the bullet it
  *  INHERITS (ECMA-376 Part 1 §19.3.1.36 placeholders, §21.1.2.4.2 list styles): per level (`a:pPr lvl`, 0-based, read as `a:lvl{n+1}pPr`), the first
  *  bullet written along the shape's own `a:lstStyle`, the layout's placeholder, the master's placeholder and the master's `p:txStyles`. A title

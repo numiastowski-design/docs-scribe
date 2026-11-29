@@ -1,5 +1,5 @@
 /** Behaviour tests for `readGoogleSheetConservationSource`
- *  (MIKSUDOC « Spécification technique » T11): a malformed API response becomes
+ *  (the word-conservation design): a malformed API response becomes
  *  a named failure — never a thrown error, never a reason not to publish
  *  (21/09/2026) — and the declared removals (tab cap, size-cap
  *  withhold, hidden sheet, OBJECT tab) never surface as missing words.

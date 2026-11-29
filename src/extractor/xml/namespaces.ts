@@ -26,9 +26,11 @@ import { xmlRefusal } from "./tokenizer";
  * Each refusal is of WELL-FORMED XML 1.0: ours alone, not a rule of the standard's well-formedness.
  *
  * WORK: one binding costs O(1). Each prefix has a stack of names, pushed by a declaration and popped when its element
- * closes; no scope is ever copied (as `canonicalize` does), so deep nesting under many declarations stays linear.
- * Memory: one stack entry and at most one map key per declaration IN FORCE (a prefix leaves the map when its last
- * binding closes), so at most MAX_XML_DEPTH + 1 open elements × MAX_XML_ATTRIBUTES declarations.
+ * closes; no scope is ever copied, so deep nesting under many declarations stays linear.
+ * Memory: one stack entry per declaration IN FORCE, and one map key per prefix ever declared in the part. An emptied
+ * stack STAYS in the map (29/11/2026): deleting the key and adding it back at the next declaring element made the map
+ * re-hash its thousands of keys each time — 10 levels of 900 declarations over 30 000 `<a xmlns:z="v"/>` took 3.6 s in
+ * this checker against 60 ms for the same bytes undeclared. The keys are bounded by the part's own declarations.
  */
 
 const XMLNS = "xmlns";
@@ -116,12 +118,8 @@ export class NamespaceChecker {
     }
   }
 
-  /** Pops each binding; a prefix bound nowhere any more leaves the map, so what is kept is what is in force. */
+  /** Pops each binding; an emptied stack stays (see WORK above): `at(-1)` of an empty stack is `undefined`, unbound. */
   private undeclare(prefixes: readonly string[] | undefined): void {
-    for (const prefix of prefixes ?? []) {
-      const bindingStack = this.bindings.get(prefix)!;
-      bindingStack.pop();
-      if (bindingStack.length === 0) this.bindings.delete(prefix);
-    }
+    for (const prefix of prefixes ?? []) this.bindings.get(prefix)?.pop();
   }
 }

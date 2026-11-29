@@ -6,6 +6,47 @@ All notable changes to `docs-scribe` are written here. The format follows
 version may break the published surface, and a patch never does. Dates are the publication dates on
 the npm registry (UTC).
 
+## [0.8.0] - 2026-11-29
+
+### Added
+
+- Two notices, from `doc-ir` 0.3.0 (now a dependency at exactly `0.3.0`): `number-format-unsupported` (per sheet, the
+  cells published empty because their number format code is outside what the reader writes) and
+  `conditional-format-unread` (per sheet, the numeric cells whose number format a conditional-formatting rule the
+  reader does not evaluate could have changed). The re-exported notice union gains both kinds: an exhaustive `switch`
+  may break, hence a minor version.
+- Word: a plain-text content control bound to data (`w:dataBinding`) shows the bound value when its path is a simple
+  absolute path into a Custom XML Data part; otherwise its cached content stays. Which controls take their value is
+  decided once per document, in document order, under a total budget of characters published and nodes walked.
+- Excel: a `cellIs` conditional format with constant operands whose differential format carries a number format now
+  changes the cell's text, by priority and `stopIfTrue`; the work is bounded per sheet.
+
+### Changed
+
+- Excel: a number under a format code outside what the reader writes is published empty and counted, no longer as its
+  stored value; a code the reader writes that cannot show the value keeps the stored value, as before. A `t="d"` date
+  cell follows the same rule, in the workbook's own date system (`date1904`).
+- The word-loss check follows the reader on each of these points (bound controls, conditional formats, emptied cells,
+  the date system, the `mc:AlternateContent` branch PowerPoint renders), so no published difference is counted as a
+  lost word.
+
+### Fixed
+
+- Word: a text box wholly off the page is no longer published when it is placed from the margin (`w:pgMar`), or when it
+  is a VML box placed from the page or the margin; a box partly on the page is still published.
+- PowerPoint, word-loss check: the `mc:AlternateContent` branch is chosen by the reader's own rule (the first
+  `mc:Choice` whose `Requires` PowerPoint understands), so the words of a Choice PowerPoint does not show are no longer
+  counted lost.
+- Reading a part with many namespace declarations is linear: the scope is no longer copied per declaring element, nor
+  walked link by link, and the XML reader's namespace checker no longer re-hashes its map at each declaring element
+  (a 603 KB part of 10 × 900 declarations took 63 s).
+
+### Documented
+
+- Written as limits at the code: a formula cell publishes its cached value, never a recalculation; an image's
+  description (alternative text) is never read in Word, PowerPoint or Excel; the image-only `mc:Fallback` of a Choice
+  Office understands but the reader cannot read stays published.
+
 ## [0.7.1] - 2026-11-28
 
 ### Changed
@@ -140,6 +181,7 @@ release.
 
 [Unreleased]: https://github.com/numiastowski-design/docs-scribe
 
+[0.8.0]: https://www.npmjs.com/package/docs-scribe/v/0.8.0
 [0.7.1]: https://www.npmjs.com/package/docs-scribe/v/0.7.1
 [0.7.0]: https://www.npmjs.com/package/docs-scribe/v/0.7.0
 [0.6.0]: https://www.npmjs.com/package/docs-scribe/v/0.6.0

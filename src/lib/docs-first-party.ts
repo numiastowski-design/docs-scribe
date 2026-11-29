@@ -13,10 +13,10 @@
  * under the readers' own ceilings (`openPackage`).
  *
  * Decides: which reader-loading names of the package the app may take without their being public;
- * `src/app-library-surface.test.ts` pins the list and refuses a name nobody takes.
+ * The consumer's `src/readers/library-entries.test.ts` pins the list and refuses a name nobody takes.
  * NOT here: the published doors (`./docs.ts`, `./docs-light.ts`), the load-free names
  * (`./docs-first-party-light.ts`), nor any logic — every name is re-exported from the module that owns it.
- * Called by: `src/readers/index.ts`, `src/readers/dispatch.ts`; the app's tests, `tools/` and `features/`.
+ * Called by: the consumer's reader entry, the consumer's reader dispatch; the consumer's tests and tools.
  */
 
 export type { GoogleDrawingSource } from "../extractor/docx-reader";

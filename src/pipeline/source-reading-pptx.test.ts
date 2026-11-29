@@ -1,5 +1,5 @@
 /** Behaviour tests for `readPptxConservationSource`
- *  (MIKSUDOC « Spécification technique » T11): a real pptx yields a
+ *  (the word-conservation design): a real pptx yields a
  *  usable declared-format source, a read that cannot be trusted becomes a
  *  named failure — never a thrown error, never a reason not to publish
  *  (21/09/2026) — and the three declared removals (display cap,
@@ -86,6 +86,27 @@ describe("readPptxConservationSource — the Symbol font, like the page (26/10/2
     expect(allWords(await readPptxConservationSource(await deckOf([{ tree }]), "en", PAGE_SIZED_LIMITS))).toContain(
       "θ",
     );
+  });
+});
+
+describe("readPptxConservationSource — mc:AlternateContent, the branch PowerPoint renders (29/11/2026)", () => {
+  // ECMA-376 Part 3 (Markup Compatibility, AlternateContent): the first mc:Choice whose Requires are all understood,
+  // else the mc:Fallback — the page's own rule (`extractor/markup-compat.ts#renderedBranch`, POWERPOINT_UNDERSTOOD).
+  const alternate = (requires: string, choiceWords: string, fallbackWords: string): string =>
+    '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
+    'xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" xmlns:zzz="urn:example:unknown">' +
+    `<mc:Choice Requires="${requires}">${text(2, choiceWords)}</mc:Choice>` +
+    `<mc:Fallback>${text(3, fallbackWords)}</mc:Fallback></mc:AlternateContent>`;
+  const wordsOfTree = async (tree: string): Promise<string[]> =>
+    allWords(await readPptxConservationSource(await deckOf([{ tree }]), "en", PAGE_SIZED_LIMITS));
+
+  it("🔴 a Choice requiring a namespace PowerPoint does not understand: the Fallback's words are expected, not the Choice's", async () => {
+    // FAILS WITH: the Choice's words expected (the first Choice was read without its Requires) — counted lost.
+    expect(await wordsOfTree(alternate("zzz", "unshown choice", "shown fallback"))).toEqual(["shown", "fallback"]);
+  });
+
+  it("a Choice PowerPoint understands (p14): its words are expected, not the Fallback's", async () => {
+    expect(await wordsOfTree(alternate("p14", "shown choice", "older fallback"))).toEqual(["shown", "choice"]);
   });
 });
 
