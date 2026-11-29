@@ -34,6 +34,7 @@ import type { ReaderLimits } from "doc-ir";
 import { isSymbolFont, symbolFontText } from "doc-ir/internal";
 import { wordsOf } from "../lib/words";
 import { resolveTarget } from "../extractor/ooxml/package";
+import { boundValueOf, loadCustomXmlStore, type CustomXmlStore } from "../extractor/ooxml/data-binding";
 import { chartReadOf, type ChartRead } from "./source-reading-chart";
 import { smartArtPieces, smartArtRelIds } from "./source-reading-smartart";
 import {
@@ -597,6 +598,8 @@ type StyleTable = ReturnType<typeof readStyleTable>;
 interface WalkState {
   styles: StyleTable;
   page: Page | undefined;
+  /** The Custom XML Data parts, for a plain-text control bound to data (`visitContentControl`). */
+  customXml: CustomXmlStore;
   /** Whether to collect the text of the numbered paragraphs (`readNumberedParagraphs`, tests and bench only). */
   collectNumbered: boolean;
   fields: OpenField[];
@@ -695,7 +698,25 @@ const visitSimpleField: Visit = (st, c, ctx) => {
 const visitContentControl: Visit = (st, c, ctx) => {
   const gallery = attrOf(first(first(first(c, "w:sdtPr"), "w:docPartObj"), "w:docPartGallery") ?? {}, "w:val");
   if (gallery === "Table of Contents" && !hasTocField(c)) return;
-  walkChildren(st, c, withCause(ctx, "content-control"));
+  const value = boundTextOf(c, st.customXml);
+  if (value !== undefined) pushText(st, withCause(ctx, "content-control"), value.replace(/\n/g, " "));
+  else walkChildren(st, c, withCause(ctx, "content-control"));
+};
+
+/** Whether a node holds a `w:dataBinding` (the Custom XML Data parts are read only then). */
+const holdsBinding = (n: N): boolean => kidsOf(n).some((c) => tagOf(c) === "w:dataBinding" || holdsBinding(c));
+
+/** The bound value a PLAIN-TEXT control (`w:text`) in a paragraph shows instead of its cache (M5, 29/11/2026): the
+ *  standard's rule (ECMA-376 Part 1 §17.5.2.6), resolved by the same function as the page's
+ *  (`extractor/ooxml/data-binding.ts`); a non-empty value only. Undefined for any other control, a control holding
+ *  paragraphs or a table, or a mapping that does not resolve: the cache is read. */
+const boundTextOf = (sdt: N, store: CustomXmlStore): string | undefined => {
+  const sdtPr = first(sdt, "w:sdtPr");
+  const content = first(sdt, "w:sdtContent");
+  if (!sdtPr || !first(sdtPr, "w:text") || store.size === 0) return undefined;
+  if (content && kidsOf(content).some((k) => ["w:p", "w:tbl", "w:tr", "w:tc"].includes(tagOf(k)))) return undefined;
+  const value = boundValueOf(sdtPr, store);
+  return value === undefined || value.length === 0 ? undefined : value;
 };
 
 const visitRun: Visit = (st, c, ctx) => {
@@ -1006,7 +1027,7 @@ const readWalk = async (
   onWithheld?: (text: string) => void,
   limits?: ReaderLimits,
 ): Promise<{ reading: SourceReading; numberedParagraphs: string[] }> => {
-  const { xmlOf } = await openSourceParts(bytes);
+  const { xmlOf, pkg } = await openSourceParts(bytes);
   const stylesRoot = await stylesOrAbsent(() => xmlOf("word/styles.xml"));
   const styles = readStyleTable(stylesRoot);
   const body = first(await xmlOf("word/document.xml"), "w:body");
@@ -1018,6 +1039,7 @@ const readWalk = async (
   const st: WalkState = {
     styles,
     page: largestPageOf(body),
+    customXml: holdsBinding(body) ? await loadCustomXmlStore(pkg) : new Map(),
     collectNumbered,
     fields: [],
     calls: new Set(),

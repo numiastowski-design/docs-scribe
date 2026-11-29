@@ -1,0 +1,110 @@
+/**
+ * M5 (29/11/2026): a plain-text content control bound to data (`w:dataBinding`, ECMA-376 Part 1 §17.5.2.6) shows the
+ * bound node's text, not its cached run content, when the mapping is a simple absolute path into a Custom XML Data part
+ * found by its item id. Any other mapping keeps the cache. The word-loss reading follows the same rule, so the check
+ * does not count the replaced cache as lost. Crafted packages: the rule is under test.
+ */
+import JSZip from "jszip";
+import { describe, expect, it } from "vitest";
+
+import type { IRBlock } from "doc-ir";
+import { readDocx } from "./index";
+import { readSource, wordsOf } from "../../pipeline/source-reading-docx";
+import { PAGE_SIZED_LIMITS } from "../page-caps.test.support";
+
+const W_NS =
+  'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
+  'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const ITEM_ID = "{8A1B2C3D-0000-4000-8000-00000000ABCD}";
+const DATA =
+  '<?xml version="1.0"?><cp:props xmlns:cp="urn:example:cover"><cp:title>Bound Title</cp:title>' +
+  "<cp:people><cp:name>First Person</cp:name><cp:name>Second Person</cp:name></cp:people></cp:props>";
+
+/** A document whose body is `body`, with one Custom XML Data part holding `DATA` under `ITEM_ID` unless `withPart` is false. */
+const docxOf = async (body: string, withPart = true): Promise<Uint8Array> => {
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>',
+  );
+  zip.file(
+    "_rels/.rels",
+    `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`,
+  );
+  zip.file(
+    "word/_rels/document.xml.rels",
+    `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${
+      withPart ? `<Relationship Id="rIdX" Type="${REL}/customXml" Target="../customXml/item1.xml"/>` : ""
+    }</Relationships>`,
+  );
+  if (withPart) {
+    zip.file("customXml/item1.xml", DATA);
+    zip.file(
+      "customXml/_rels/item1.xml.rels",
+      `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/customXmlProps" Target="itemProps1.xml"/></Relationships>`,
+    );
+    zip.file(
+      "customXml/itemProps1.xml",
+      `<?xml version="1.0"?><ds:datastoreItem ds:itemID="${ITEM_ID}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml"/>`,
+    );
+  }
+  zip.file("word/document.xml", `<?xml version="1.0"?><w:document ${W_NS}><w:body>${body}</w:body></w:document>`);
+  return zip.generateAsync({ type: "uint8array" });
+};
+
+/** A paragraph « Title: » followed by a plain-text control mapped to `xpath`, its cache « Cached Words ». */
+const bound = (xpath: string, extra = "<w:text/>"): string =>
+  '<w:p><w:r><w:t xml:space="preserve">Title: </w:t></w:r><w:sdt><w:sdtPr>' +
+  `<w:dataBinding w:prefixMappings="xmlns:ns0='urn:example:cover'" w:xpath="${xpath}" w:storeItemID="${ITEM_ID}"/>${extra}` +
+  "</w:sdtPr><w:sdtContent><w:r><w:t>Cached Words</w:t></w:r></w:sdtContent></w:sdt></w:p>";
+
+const pageText = async (bytes: Uint8Array): Promise<string> => {
+  const { doc } = await readDocx(bytes);
+  const texts: string[] = [];
+  const walk = (blocks: readonly IRBlock[]): void => {
+    for (const b of blocks) if (b.kind === "paragraph") texts.push(b.inlines.map((i) => i.text).join(""));
+  };
+  walk(doc.blocks);
+  return texts.join(" | ");
+};
+const expectedWords = async (bytes: Uint8Array): Promise<string[]> =>
+  wordsOf((await readSource(bytes, undefined, PAGE_SIZED_LIMITS)).text);
+
+describe("M5 (29/11) — a content control bound to data shows the bound value", () => {
+  it("a simple absolute path into the part: the bound node's text, on the page and in the expected words", async () => {
+    const bytes = await docxOf(bound("/ns0:props[1]/ns0:title[1]"));
+    // Failure value: « Title: Cached Words » (the cache is always published).
+    expect(await pageText(bytes)).toBe("Title: Bound Title");
+    expect(await expectedWords(bytes)).toEqual(["title", "bound", "title"]);
+  });
+
+  it("a position step picks the n-th element of that name", async () => {
+    const bytes = await docxOf(bound("/ns0:props/ns0:people/ns0:name[2]"));
+    expect(await pageText(bytes)).toBe("Title: Second Person");
+  });
+
+  it("a complex path (predicate, descendant axis, function), an unknown prefix or a missing node: the cache", async () => {
+    for (const xpath of [
+      "/ns0:props/ns0:people/ns0:name[text()='First Person']",
+      "//ns0:title",
+      "/ns0:props/ns0:missing[1]",
+      "/zz:props/zz:title",
+      "string(/ns0:props/ns0:title)",
+    ]) {
+      const bytes = await docxOf(bound(xpath));
+      expect(await pageText(bytes), xpath).toBe("Title: Cached Words");
+      expect(await expectedWords(bytes), xpath).toEqual(["title", "cached", "words"]);
+    }
+  });
+
+  it("no Custom XML Data part with that id: the cache", async () => {
+    expect(await pageText(await docxOf(bound("/ns0:props/ns0:title"), false))).toBe("Title: Cached Words");
+  });
+
+  it("a control that is not plain text (a date, a drop-down, rich text): the cache, its displayed form", async () => {
+    for (const extra of ['<w:date><w:dateFormat w:val="d MMMM yyyy"/></w:date>', "<w:dropDownList/>", ""]) {
+      expect(await pageText(await docxOf(bound("/ns0:props/ns0:title", extra))), extra).toBe("Title: Cached Words");
+    }
+  });
+});

@@ -60,6 +60,7 @@ import {
   type XNode,
 } from "../ooxml/xml";
 import { spanSingleFirstRows } from "../span-single-first";
+import { boundValueOf, type CustomXmlStore } from "../ooxml/data-binding";
 
 /** One complex field being read: its instruction text (w:instrText) until
  *  `separate`, then its displayed result until `end` — or, for a table of
@@ -234,6 +235,8 @@ export interface ReadContext {
    *  not displayed, so not published (`objects.ts#isOffPage`). Absent: no
    *  drawing is dropped. */
   readonly page?: PageSize | undefined;
+  /** The Custom XML Data parts, for a content control bound to data (`boundContent`). Absent: every control shows its cache. */
+  readonly customXml?: CustomXmlStore | undefined;
   /** Whether a picture (`r:embed`) of this part is a 1×1 pixel, measured
    *  ahead (`index.ts`): such a Fallback picture is junk, never published. */
   readonly isPixelImage?: ((relId: string) => boolean) | undefined;
@@ -265,6 +268,27 @@ export const withFreshFields = (ctx: ReadContext): ReadContext => ({ ...ctx, fie
 /** sdt: a content control's content (sdtContent); its properties
  *  (sdtPr) say what the control is, never what the page shows. */
 const sdtContent = (sdt: XNode): XNode | undefined => findChild(sdt, "w:sdtContent");
+
+/** The content a PLAIN-TEXT control (`w:text`, ECMA-376 Part 1 §17.5.2.44) bound to data shows in a paragraph
+ *  (§17.5.2.6 `dataBinding`: the bound element's contents replace the run content; `ooxml/data-binding.ts`): one run
+ *  with the control's run properties (§17.5.2.27 `sdtPr/rPr`), a line break for each line feed. Undefined — the cache
+ *  stands — when the mapping does not resolve, or resolves to an empty value (Word then shows the placeholder, which is
+ *  the cache). Limit: a date, a list, a check box or rich text keeps its cache: its displayed form is not the bound
+ *  value. */
+const boundContent = (sdt: XNode, ctx: ReadContext): XNode | undefined => {
+  const sdtPr = findChild(sdt, "w:sdtPr");
+  if (!sdtPr || !findChild(sdtPr, "w:text") || !ctx.customXml) return undefined;
+  const value = boundValueOf(sdtPr, ctx.customXml);
+  if (value === undefined || value.length === 0) return undefined;
+  const rPr = findChild(sdtPr, "w:rPr");
+  const pieces: XNode[] = value
+    .split("\n")
+    .flatMap((line, index) => [
+      ...(index > 0 ? [{ "w:br": [] }] : []),
+      { "w:t": [{ "#text": line }], ":@": { "xml:space": "preserve" } },
+    ]);
+  return { "w:sdtContent": [{ "w:r": [...(rPr ? [rPr] : []), ...pieces] }] };
+};
 
 /** docPartGallery "Table of Contents" inside sdtPr/docPartObj: the
  *  control IS the document's table of contents. */
@@ -673,7 +697,7 @@ const paragraphContent = (container: XNode, ctx: ReadContext, scope: InlineScope
       return chooseAlternate(childNode, ctx.isPixelImage, (branch) => paragraphContent(branch, ctx, scope));
     }
     if (tag === "w:sdt") {
-      const content = sdtContent(childNode);
+      const content = boundContent(childNode, ctx) ?? sdtContent(childNode);
       return content ? paragraphContent(content, ctx, scope) : [];
     }
     if (tag === "w:fldSimple") return fldSimplePieces(childNode, ctx, scope);
