@@ -87,7 +87,7 @@ interface ShapeBase {
   /** The `spTreeIndex` of the TOP-LEVEL group (`p:grpSp` directly in
    *  `p:spTree`) the shape belongs to, however deep; absent outside any group.
    *  A group is one element of the slide and its members are sorted inside it
-   *  (MIKSUDOC « Spécification fonctionnelle » §9.3.2): a nested group decides nothing of its own,
+   *  (the slide layout rules): a nested group decides nothing of its own,
    *  so only the outermost is recorded. The group's own box is not: its
    *  members' boxes are the part of it that shows. */
   group?: number;

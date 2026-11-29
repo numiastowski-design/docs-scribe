@@ -192,7 +192,7 @@ export interface ReadContext {
    *  its bytes for the result. */
   readonly imageLookup: ImageLookup;
   /** Registers a drawing's own shapes-picture (D2 of
-   *  MIKSUDOC « Spécification fonctionnelle » §9.5, `docx-reader/shapes.ts`) — a
+   *  the drawing rules, `docx-reader/shapes.ts`) — a
    *  synthesized SVG, unlike `imageLookup` above (an embedded relationship). */
   readonly drawingImage: DrawingImageRegistrar;
   /** How many of a drawing's declared shapes are not in its picture, called
@@ -415,7 +415,7 @@ const afterPieces = (
 const shapePictureBlocks = (drawing: XNode, ctx: ReadContext): IRBlock[] => {
   // D2's picture goes FIRST — before any of the drawing's own pictures or
   // text boxes below — the image, then the words (D3,
-  // MIKSUDOC « Spécification fonctionnelle » §9.5). How many shapes it leaves out is
+  // the drawing rules). How many shapes it leaves out is
   // reported as DATA (dashboard), never as a block on the page.
   const shapePicture = drawShapeBlocks(drawing, ctx.drawingImage, ctx.limits);
   if (shapePicture.shapesNotDrawn > 0) ctx.reportShapesNotDrawn(shapePicture.shapesNotDrawn);

@@ -6,8 +6,7 @@
  *  through its own reader doors. */
 
 /**
- * MIME whitelist (MIKSUDOC « Spécification technique » §6.1: "Filtrage par liste blanche de MIME dès
- * la découverte"; MIKSUDOC « Spécification fonctionnelle » §3.1's format list, Q1). Pure classification,
+ * MIME whitelist (the MIME whitelist applies from discovery; the supported-format list). Pure classification,
  * no I/O — the orchestrator's diff/snapshot phase calls this to decide
  * `discovered` vs `unsupported` vs `shortcut` before any download happens.
  */
@@ -45,7 +44,7 @@ export const isWorkbookKind = (kind: MimeClassification): boolean => kind === "x
 
 /** A Drive folder (`application/vnd.google-apps.folder`) is never classified
  *  here — the orchestrator's snapshot phase branches on `isFolder`/`mimeType`
- *  before reaching this whitelist (MIKSUDOC « Spécification technique » §5.3), so folders never
+ *  before reaching this whitelist (the reader design), so folders never
  *  reach this function in practice; passed one anyway, it falls through to
  *  "unsupported" like any other `google-apps.*` type not on the list
  *  (Forms, Drawings, Jamboard, Sites, Vids…). */

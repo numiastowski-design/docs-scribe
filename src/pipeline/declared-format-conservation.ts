@@ -1,6 +1,6 @@
 /** The text-conservation check for a format that DECLARES its own text (Word,
  *  Google Doc — lot A; pptx — lot D; xlsx, Google Sheet — lot E,
- *  MIKSUDOC « Spécification technique » T11): source words against the
+ *  the word-conservation design): source words against the
  *  words the published page actually carries, MISSING words only, plus xlsx numeric/date cells missing at their published position;
  *  the misses grouped by cause, and the record's bounded preview of them
  *  (count always exact, words capped in number and length). No repair:

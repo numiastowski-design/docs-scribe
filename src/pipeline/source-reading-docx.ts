@@ -1,6 +1,6 @@
 /** The second, independent reading of a Word document or a Google Doc
  *  export that becomes its conservation source
- *  (MIKSUDOC « Spécification technique » T11): every `w:t`/`m:t`
+ *  (the word-conservation design): every `w:t`/`m:t`
  *  word, text boxes and called notes, read straight off the zip — never
  *  through `extractor/docx-reader`'s reading nor its IR, so an extractor bug
  *  cannot pass its own check. The BYTES layer alone is shared
@@ -466,7 +466,7 @@ export interface SourceReading {
   /** A part only the structure reads was refused: the structure control abstains (`SourceStructure.unreadable`). */
   structureUnreadable?: true;
   /** One cause per token `wordsOf(text)` would produce, same order (lot C
-   *  addendum, MIKSUDOC « Spécification technique » T11, 29/09/2026) — see
+   *  addendum, the word-conservation design, 29/09/2026) — see
    *  `causesOf` below for how the two token streams are kept aligned. */
   wordCauses: MissingWordCause[];
 }
@@ -641,7 +641,7 @@ const TOC_CODE = /^\s*TOC\b/i;
 
 const hiddenByField = (st: WalkState): boolean => st.fields.some((f) => f.phase === "instr" || f.toc);
 
-// Lot C addendum (MIKSUDOC « Spécification technique » T11, 29/09/2026):
+// Lot C addendum (the word-conservation design, 29/09/2026):
 // every pushed chunk carries the CAUSE a missing word would report — the
 // nesting cause threaded through the walk (content control, text box, a
 // note's own call site), UNLESS a complex field's cached result is
@@ -1092,14 +1092,14 @@ const readWalk = async (
 };
 
 /** A word: a maximal run of letters/digits, NFKC lower case — the rule the
- *  design settled on (MIKSUDOC « Spécification technique » T11),
+ *  design settled on (the word-conservation design),
  *  the same one the published page is read by
  *  (`declared-format-conservation.ts#pageWords`), validated over 20+ real
  *  docx fixtures in the consumer's word-conservation tests. */
 export { wordsOf };
 
 /**
- * The docx/Google-Doc conservation source (MIKSUDOC « Spécification technique » T11, lot A): one unit (a Word or Google Doc never has more), its words
+ * The docx/Google-Doc conservation source (the word-conservation design, lot A): one unit (a Word or Google Doc never has more), its words
  * tokenised in reading order. Nothing is ever capped or withheld for a
  * single unit, so `deliberateRemovals` and `excludedUnits` are always empty.
  * A read that cannot be trusted — a corrupt part, a size limit crossed —

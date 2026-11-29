@@ -4,7 +4,7 @@
  *  column per series, preceded by one column per category level when the
  *  categories have several (outermost first); its title is the `c:title` of `c:chart`; the titles of the axes it shows (`c:catAx`, `c:valAx`, `c:dateAx`, `c:serAx`; not a `c:delete`d one): the first `c:catAx`/`c:dateAx` title heads the table's top-left cell when the categories take one column, the others ride along as `axisTitles` (lines under the table). `x` is the category axis, not the screen's horizontal (horizontal bars lay it vertically); `y` a value axis, `z` a `c:serAx` (3D depth); the value axes of a chart with a scatter or bubble group, or with no category or date axis, are told apart by `c:axPos` (`b`/`t` x, `l`/`r` y); its picture
  *  is the image the chart part's relationships name, when the file carries
- *  one (MIKSUDOC « Spécification technique » §5.4: the full data table always, the picture only
+ *  one (the reader design: the full data table always, the picture only
  *  when the archive holds a rendering). Values are the numbers AS THE CHART DISPLAYS them (`displayFormatCode`:
  *  `0.8086…` under « 0% » is "81%"; `<c:v>1840</c:v>` stays "1840"), not the stored doubles; category and name caches stay as written.
  *  A scatter or bubble series (`c:xVal`, `c:yVal`, `c:bubbleSize`) is read too: the X values take the left column when no series writes

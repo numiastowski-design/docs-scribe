@@ -12,7 +12,7 @@
  *  counted by reason, so the caller can say what is not drawn; for a deck,
  *  the text itself goes to the diagram text the conservation control reads
  *  (`extractor/pptx.ts`).
- *  Colours (MIKSUDOC « Spécification fonctionnelle » §9.3.3): a box's fill and its
+ *  Colours (the slide colour rules): a box's fill and its
  *  text's colour are drawn only when EXACT (`pptx-reader/color.ts`), a box
  *  is filled only when the colour of all its text is known, and text of
  *  known colour without a fill of its own keeps it only on a box drawn
@@ -29,7 +29,7 @@
  *  NOT here: which slide is a diagram (`layout/slide-layout.ts`), reading the
  *  shapes (`extractor/pptx-reader/`), attaching the picture and the text in
  *  flow (`extractor/pptx.ts`), nor Google's own picture of a Google Slides
- *  deck (MIKSUDOC « Spécification fonctionnelle » §9.3.4, step 8).
+ *  deck (the slide rules, step 8).
  *  Called by: `extractor/pptx.ts`, `extractor/docx-reader/shapes.ts`, `extractor/docx-reader/drawing-objects.ts`. */
 
 import { utf8Length } from "../lib/utf8";
@@ -222,7 +222,7 @@ const ELLIPSE_TEXT_INSET = (1 - Math.SQRT1_2) / 2;
 const ROUND_TEXT_INSET = 0.29289;
 
 /** Exported for `docx-reader/shapes.ts#hasNonTextGraphics`: deciding whether a Word
- *  drawing is published as a picture (MIKSUDOC « Spécification fonctionnelle » §9.5) needs to
+ *  drawing is published as a picture (the drawing rules) needs to
  *  know, BEFORE calling this file, whether a shape draws a box at all — restating the set there would drift. */
 export const DRAWN_GEOMETRIES = new Set(["rect", "roundRect", "ellipse"]);
 /** Presets drawn for a SmartArt's saved drawing ONLY: its `dsp:txXfrm` gives the text rectangle, which a shape of a slide would need the

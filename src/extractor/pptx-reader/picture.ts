@@ -78,7 +78,7 @@ const WHOLE = 100_000;
  *  known, and at 90 a second generation adds no artefact visible at page
  *  size, while 95 to 100 roughly double the file for nothing a reader sees.
  *  A PNG would weigh several times more for a photograph
- *  (MIKSUDOC « Spécification fonctionnelle » §9.3.6). */
+ *  (the slide picture rules). */
 const JPEG_QUALITY = 90;
 
 /** The `a:videoFile`… elements of `p:nvPr` that make a `p:pic` a video or a sound. */

@@ -2,7 +2,7 @@
  *  picture is the slide's BACKGROUND (it covers the whole slide), and which
  *  item is POSED ON a picture (its centre lies in the box of a picture that
  *  is not a background: a digit or a letter placed on a screenshot,
- *  MIKSUDOC « Spécification fonctionnelle » §9.3.2). Integer coordinates, y downwards, no
+ *  the slide layout rules). Integer coordinates, y downwards, no
  *  threshold: a background covers the slide exactly or more, a centre lies in
  *  a box or not.
  *  NOT here: where a box comes from (`extractor/pptx-reader/geometry.ts`),
@@ -35,7 +35,7 @@ export interface Size {
  *  and IT decks covers even half its slide (`pptx-reader.test.ts`, step 5),
  *  so no real background shows what a producer writes, and one EMU short is
  *  no background. A photo under half the slide is no background either
- *  (MIKSUDOC « Spécification fonctionnelle » §9.3.7). */
+ *  (the slide text rules). */
 export const coversSlide = (box: Box, slide: Size): boolean =>
   box.x <= 0 && box.y <= 0 && box.x + box.cx >= slide.cx && box.y + box.cy >= slide.cy;
 

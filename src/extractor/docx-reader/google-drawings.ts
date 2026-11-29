@@ -1,4 +1,4 @@
-/** D2 voie A (MIKSUDOC « Spécification fonctionnelle » §9.5): Google's own image of a
+/** D2 voie A (the drawing rules): Google's own image of a
  *  Google Doc's drawing, read from the zipped HTML export and matched to the
  *  drawing by what BOTH files declare — its size and the paragraph before it.
  *  Decides: exactly one match gives Google's PNG in place of our SVG (voie B);

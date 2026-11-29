@@ -6,7 +6,7 @@
  *  on a picture follows that picture, in its cell. Every element given comes
  *  out exactly once. Integer EMU throughout, y downwards; the order never
  *  depends on the order the elements are given in
- *  (MIKSUDOC « Spécification fonctionnelle » §9.3.2).
+ *  (the slide layout rules).
  *  NOT here: which shape is a title or has content, where a box comes from
  *  (`extractor/pptx-reader/`), the background and posed-on facts
  *  (`layout/slide-elements.ts`), the empty slots and reading order of the

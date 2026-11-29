@@ -461,7 +461,7 @@ const mergedSections = (parts: readonly DiagramTextSection[]): DiagramTextSectio
 };
 
 /** A Google Slides deck: where Google's own image of a diagram slide comes
- *  from (MIKSUDOC « Spécification fonctionnelle » §9.3.4). Absent for a stored .pptx.
+ *  from (the slide rules). Absent for a stored .pptx.
  *  `modifiedTime`: the Drive file's, from the listing the export was made
  *  after. `clock`: the deck's time budget. */
 export interface GoogleSlidesSource {
@@ -482,7 +482,7 @@ const DECK_BUDGET_MS = 120_000;
  *
  *  MAPPING RULE, a decision: we take the export and `presentations.get` to
  *  list the same slides in the same order (what is known of it, and when,
- *  is in MIKSUDOC « Spécification fonctionnelle » §9.3.4). When the API lists exactly as many
+ *  is in the slide rules). When the API lists exactly as many
  *  pages as `p:sldIdLst` (hidden slides counted on both sides), position i
  *  is page i. When it lists more, and its pages NOT skipped are exactly as
  *  many, the export left the skipped slides out and position i is the i-th

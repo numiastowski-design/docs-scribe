@@ -6,7 +6,7 @@
  *  NOT here: where those land around their paragraph, nor reading a text
  *  box's paragraphs (`docx-reader/body.ts`); a drawing's declared SHAPES
  *  (rectangles, ellipses, connectors) are read separately, into the picture
- *  D2 draws for them (`docx-reader/shapes.ts`, MIKSUDOC « Spécification fonctionnelle » §9.5).
+ *  D2 draws for them (`docx-reader/shapes.ts`, the drawing rules).
  *  Called by: `docx-reader/body.ts`, `docx-reader/index.ts`. */
 
 import { collapseBlanks } from "doc-ir/internal";

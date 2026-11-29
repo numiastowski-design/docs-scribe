@@ -189,7 +189,7 @@ describe("step 0 — what no witness exercises", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Step 1 — the declared title (MIKSUDOC « Spécification fonctionnelle » §9.3.1, FORMAT-PPTX [purged 27/09/2026, git history] §5
+// Step 1 — the declared title (the slide rules, FORMAT-PPTX [purged 27/09/2026, git history] §5
 // point 5). Expected values read in the raw slide XML before the test.
 
 describe("step 1 — declared title", () => {
@@ -225,7 +225,7 @@ describe("step 1 — declared title", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Step 2 — marks, links, fields, declared bullets (MIKSUDOC « Spécification fonctionnelle » §9.3
+// Step 2 — marks, links, fields, declared bullets (the slide rules
 // §5). Only what the slide WRITES on the run or the paragraph; inheritance is
 // not read (§8). Expected values read in the raw slide XML before the test.
 
@@ -351,7 +351,7 @@ describe("step 2 — marks, links, fields, declared bullets", () => {
 
 // ---------------------------------------------------------------------------
 // Step 3 — tables (`a:tbl`) and the other graphic frames
-// (MIKSUDOC « Spécification fonctionnelle » §9.3.5). Expected values read in the raw slide
+// (the slide rules). Expected values read in the raw slide
 // XML before the test.
 
 /** A table as rows of "text" or "text|cs2|rs3|h" (cell paragraphs joined by "\n"). */
@@ -511,7 +511,7 @@ describe("step 3 — tables and graphic frames", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Step 4 — pictures (MIKSUDOC « Spécification fonctionnelle » §9.3.5, §9.3.6). Expected values
+// Step 4 — pictures (the slide picture rules). Expected values
 // read in the raw slide XML and the PNG headers before the test.
 
 const picturesOf = (slide: PptxSlide): PptxPictureShape[] =>
@@ -734,7 +734,7 @@ describe("step 4 — pictures, width, crop", () => {
 
 // ---------------------------------------------------------------------------
 // Step 5 — shapes in mc:AlternateContent, connectors, boxes on the slide,
-// groups, slide size (MIKSUDOC « Spécification fonctionnelle » §9.3.2, FORMAT-PPTX [purged 27/09/2026, git history] §3
+// groups, slide size (the slide layout rules, FORMAT-PPTX [purged 27/09/2026, git history] §3
 // quater). Expected values read in the raw slide XML and checked against the
 // study's counts before the test was written.
 
@@ -1294,7 +1294,7 @@ describe("step 7 ter (5) — theme colours: schemeClr through the colour map, sy
   });
 });
 
-describe("step 7 quater — the colour a run inherits, for the slide drawing (25/09/2026, STATUS 12 bis)", () => {
+describe("step 7 quater — the colour a run inherits, for the slide drawing (25/09/2026, decision 12 bis)", () => {
   it("synthetic: layout matched by idx, master txStyles at level 2, title and other styles, defaultTextStyle for a free shape; a modifier stops the chain", async () => {
     const enc = (x: string): Uint8Array => new TextEncoder().encode(x);
     const rels = (xml: string): Uint8Array =>
@@ -1381,7 +1381,7 @@ describe("step 7 quater — the colour a run inherits, for the slide drawing (25
 /** 29/09/2026: a placeholder's text takes the size PowerPoint
  *  gives it — the same chain as the colour (`text-color.ts`), for the size
  *  only, never the position. */
-describe("the size a placeholder's run inherits (MIKSUDOC « Spécification fonctionnelle » §9.3.7, lifted 29/09/2026)", () => {
+describe("the size a placeholder's run inherits (the slide text rules, lifted 29/09/2026)", () => {
   it("synthetic: own lstStyle, layout by idx then by type, the master's placeholder, the master's txStyles by level; a free shape gets none", async () => {
     const enc = (x: string): Uint8Array => new TextEncoder().encode(x);
     const rels = (xml: string): Uint8Array =>

@@ -123,7 +123,7 @@ export interface PackageLimits {
 }
 
 /** Inflated bytes all the pictures a document USES may reach together.
- *  Starting value to calibrate (MIKSUDOC « Spécification technique » T9). Measured
+ *  Starting value to calibrate (the bounds design). Measured
  *  14/10/2026 on a real Word report (d2c-corpus 043): four EMF pictures of 27 to 33 MB inflated, each deflated to
  *  ~1 %, so a picture ceiling cannot be derived from the archive size. Past
  *  the ceiling the docx reader publishes all the text and leaves out the pictures that no longer fit, in document

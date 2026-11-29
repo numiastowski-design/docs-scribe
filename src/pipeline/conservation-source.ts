@@ -1,5 +1,5 @@
 /** The conservation-source contract every declared format's independent reading
- *  produces (MIKSUDOC « Spécification technique » T11): units in reading
+ *  produces (the word-conservation design): units in reading
  *  order, each already carrying its source words; texts the page removes ON
  *  PURPOSE and says so; units left out of the check entirely; for xlsx, the
  *  numeric/date cells checked by position; each word's cause, and the
@@ -25,7 +25,7 @@ import { emptyCounts } from "./structure-counts";
 
 interface SourceToken {
   text: string;
-  /** The source element this word came from (MIKSUDOC « Spécification technique » T11,
+  /** The source element this word came from (the word-conservation design,
    *  lot C addendum, 29/09/2026) — `lib/reader-types.ts#MissingWordCause`'s own
    *  doc names every value. Optional so an older producer (a fixture, a
    *  future format's first cut) still type-checks; every reader treats an
@@ -57,7 +57,7 @@ export interface ConservationUnit {
 }
 
 /** ONE numeric or date source cell (xlsx only, lot E addendum
- *  29/09/2026, MIKSUDOC « Spécification technique » T11): checked by
+ *  29/09/2026, the word-conservation design): checked by
  *  POSITION against the published table, never by word match —
  *  `pipeline/xlsx-page-cells.ts` locates `row`/`col` in the SAME
  *  kept-grid, 0-based positions `pipeline/source-reading-xlsx.ts`'s

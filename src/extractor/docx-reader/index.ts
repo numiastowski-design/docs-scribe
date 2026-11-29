@@ -84,7 +84,7 @@ export interface DocxReadResult {
   doc: IRDoc;
   images: RawImage[];
   /** Total shapes NOT drawn, across every drawing of the document (D2 of
-   *  MIKSUDOC « Spécification fonctionnelle » §9.5, `docx-reader/shapes.ts`), absent
+   *  the drawing rules, `docx-reader/shapes.ts`), absent
    *  when every drawing draws every shape it declares (or the document has
    *  none). Display-only, for the dashboard (the publishing app
    *  → `SyncedDocument#drawingShapesNotDrawn`) — never on the published

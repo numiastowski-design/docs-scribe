@@ -1,5 +1,5 @@
 /** The second, independent reading of a .xlsx workbook that becomes its
- *  conservation source (MIKSUDOC « Spécification technique » T11):
+ *  conservation source (the word-conservation design):
  *  one unit per sheet, in workbook order, its STRING CELLS' words read
  *  straight off the zip (parts opened through `openSourceParts` of
  *  `source-reading-package.ts`, the extractor's bounded bytes layer) — never through `extractor/xlsx.ts`,
@@ -983,7 +983,7 @@ export const readXlsxSource = async (bytes: Uint8Array, limits?: ReaderLimits): 
 };
 
 /**
- * The xlsx conservation source (MIKSUDOC « Spécification technique » T11, lot E): one unit per sheet the workbook declares, in workbook order.
+ * The xlsx conservation source (the word-conservation design, lot E): one unit per sheet the workbook declares, in workbook order.
  * `deliberateRemovals` stays empty — like pptx (lot D), the cap/withhold/
  * hidden facts become `excludedUnits` directly, never a literal text the
  * page repeats that would need budgeting back in. A read that cannot be

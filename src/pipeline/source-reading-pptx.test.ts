@@ -1,5 +1,5 @@
 /** Behaviour tests for `readPptxConservationSource`
- *  (MIKSUDOC « Spécification technique » T11): a real pptx yields a
+ *  (the word-conservation design): a real pptx yields a
  *  usable declared-format source, a read that cannot be trusted becomes a
  *  named failure — never a thrown error, never a reason not to publish
  *  (21/09/2026) — and the three declared removals (display cap,

@@ -184,7 +184,7 @@ export const readSmartArtDrawing = (
   const shapeNodes = findDescendants(root, "dsp:sp");
   if (shapeNodes.length > (limits?.slideElements ?? NO_CAP)) return "too-many";
   // A saved drawing writes its colours with modifiers (`tint`, `lumMod`…): they are resolved here, for a SmartArt only
-  // (`ColorContext.modifiers`). A slide's own shapes keep a modified colour unknown (MIKSUDOC « Spécification fonctionnelle » §9.3.3).
+  // (`ColorContext.modifiers`). A slide's own shapes keep a modified colour unknown (the slide colour rules).
   const resolving: ColorContext = { ...(context ?? { clrMap: {}, clrScheme: {}, fillStyleLst: [] }), modifiers: true };
   return { shapes: shapeNodes.map((sp, rank) => readShape(sp, rank, resolving)) };
 };

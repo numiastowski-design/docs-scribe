@@ -1,5 +1,5 @@
 /** The second, independent reading of a Google Sheet that becomes its
- *  conservation source (MIKSUDOC « Spécification technique » T11): one unit per sheet, read straight off the SAME Sheets API
+ *  conservation source (the word-conservation design): one unit per sheet, read straight off the SAME Sheets API
  *  response the product already fetched (`extractor/google-sheet.ts`'s own
  *  `meta`/`valuesByTitle`) — there is only ONE source for a Google Sheet (no
  *  zip, no second HTTP round-trip), so independence here means never going
@@ -9,7 +9,7 @@
  *  DIRECTLY, never through `extractor/sheet-grid.ts#keptLinesOf` (that
  *  module also DECIDES what the extractor publishes, so importing it would
  *  let a shared bug pass its own check — same discipline as
- *  `source-reading-xlsx.ts`, MIKSUDOC « Spécification technique » T11:
+ *  `source-reading-xlsx.ts`, the word-conservation design:
  *  a second reading of the API response, not of the fold).
  *
  *  NO NUMBERS-AND-DATES LIMIT HERE, unlike xlsx (`source-reading-xlsx.ts`'s
@@ -257,7 +257,7 @@ const readGsheetSource = (
 };
 
 /**
- * The Google Sheet conservation source (MIKSUDOC « Spécification technique » T11, lot E): one unit per sheet the response declares, in
+ * The Google Sheet conservation source (the word-conservation design, lot E): one unit per sheet the response declares, in
  * `properties.index` order. `deliberateRemovals` stays empty — the cap/
  * withhold/hidden/OBJECT facts become `excludedUnits` directly. A read that
  * cannot be trusted becomes a named failure instead of throwing through to

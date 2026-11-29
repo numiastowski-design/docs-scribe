@@ -1,5 +1,5 @@
 /** The colour a run INHERITS when its `a:rPr` writes none, for the slide
- *  drawing only (25/09/2026, decision 12 bis — MIKSUDOC « Spécification fonctionnelle » §9.3.3): the first
+ *  drawing only (25/09/2026, decision 12 bis — the slide colour rules): the first
  *  step of the chain below that writes a fill decides. An exact colour
  *  (`pptx-reader/color.ts`) is taken; any other fill written (a modifier, a
  *  gradient, `a:noFill`…) stops the chain on "unknown", never read past.
@@ -23,7 +23,7 @@
  *     PowerPoint does neither, a text box and a shape both follow
  *     `p:defaultTextStyle` (Brandwares, "OOXML Hacking: Text Box Styles",
  *     2016), which the drawing already reads for the size.
- *  The page never reads any of it (MIKSUDOC « Spécification fonctionnelle » §9.3.7).
+ *  The page never reads any of it (the slide text rules).
  *  NOT here: the run's own fill (`pptx-reader/text.ts`), how a colour
  *  element resolves (`pptx-reader/color.ts`), which parts are the slide's
  *  layout and master (`pptx-reader/index.ts`).

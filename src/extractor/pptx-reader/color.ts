@@ -7,7 +7,7 @@
  *  `a:fontRef` is read in `pptx-reader/text-color.ts`). Anything else is not known: a modifier (`lumMod`, `alpha`…)
  *  changes the colour, a gradient, a pattern or a picture has no single
  *  colour, `phClr` outside a style has none. What is not known is never
- *  approached (MIKSUDOC « Spécification fonctionnelle » §9.3.3, decision 12 of 25/09/2026).
+ *  approached (the slide colour rules, decision 12 of 25/09/2026).
  *  NOT here: where the fills are read (`pptx-reader/shapes.ts`,
  *  `pptx-reader/text.ts`, `pptx-reader/text-color.ts`), which parts give the colour map and the theme
  *  (`pptx-reader/index.ts`), nor what the drawing does with an unknown one.

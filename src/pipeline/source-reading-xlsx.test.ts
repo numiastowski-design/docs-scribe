@@ -1,5 +1,5 @@
 /** Behaviour tests for `readXlsxConservationSource`
- *  (MIKSUDOC « Spécification technique » T11): a real xlsx yields a
+ *  (the word-conservation design): a real xlsx yields a
  *  usable declared-format source, a read that cannot be trusted becomes a
  *  named failure — never a thrown error, never a reason not to publish
  *  (21/09/2026) — and the declared removals (tab cap, size-cap

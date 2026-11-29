@@ -825,7 +825,7 @@ describe("slide-svg — step 7 bis, synthetic", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Step 7 ter — exact colours (25/09/2026; decision 12, MIKSUDOC « Spécification fonctionnelle » §9.3.3).
+// Step 7 ter — exact colours (25/09/2026; decision 12, the slide colour rules).
 
 /** Each drawn line of text with its colour (`undefined`: black by default,
  *  or several colours in tspans). */

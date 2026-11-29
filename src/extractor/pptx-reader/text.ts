@@ -6,7 +6,7 @@
  *  Close to the IR on purpose: marks are `InlineMark`s, a list
  *  place is `ordered` + `start` like the IR's `list` block.
  *  NOT here: formatting inherited from `a:lstStyle`, the layout or the master
- *  (never read: MIKSUDOC « Spécification fonctionnelle » §9.3.7; only the
+ *  (never read: the slide text rules; only the
  *  drawing's inherited colour is, in `pptx-reader/text-color.ts`, and the
  *  inherited bullet, in `pptx-reader/bullet.ts`), nor which
  *  shape the paragraph belongs to (`pptx-reader/shapes.ts`).

@@ -1,5 +1,5 @@
 /** A drawing's declared SHAPES (`wpg:wgp`/`wps:wsp`) turned into the shape model `extractor/slide-svg.ts` already
- *  draws, and the picture it draws them into — D2 of MIKSUDOC « Spécification fonctionnelle » §9.5 (voie B): our own
+ *  draws, and the picture it draws them into — D2 of the drawing rules (voie B): our own
  *  SVG drawer, reused unchanged, on a Word or Google Doc drawing's declared shapes.
  *  Decides: a picture is published only once at least one NON-textual element is drawn (decision D2); a drawing made
  *  only of text boxes gives none, its words being published as text already. How many shapes are NOT in the picture

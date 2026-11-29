@@ -1,6 +1,6 @@
 /** The second, independent reading of a PowerPoint file — or a Google Slides
  *  export, which arrives as the same bytes (the consumer's reader dispatch) — that
- *  becomes its conservation source (MIKSUDOC « Spécification technique » T11, lot D): one unit per VISIBLE slide (`p:sld@show` never "0"), its
+ *  becomes its conservation source (the word-conservation design, lot D): one unit per VISIBLE slide (`p:sld@show` never "0"), its
  *  words read straight off the zip — never through `extractor/pptx` nor
  *  `extractor/pptx-reader/**`, so an extractor bug cannot pass its own check.
  *  Moved here, unchanged in its reading rules, from the consumer's word-conservation tests
@@ -28,7 +28,7 @@
  *  (`declared-format-conservation.ts#diagramTextWords`). Our
  *  own composed text (`Slide N` tab titles and diagram section labels) needs
  *  no exclusion: production only checks for MISSING source words, never for
- *  extra page words (MIKSUDOC « Spécification technique » T11).
+ *  extra page words (the word-conservation design).
  *  A table the page does not publish (over the column or row cap, `lib/table-width-cap.ts#tableExceedsCaps` via
  *  `source-reading-table.ts`, counted from this reading's own XML) expects none of its words.
  *
@@ -227,7 +227,7 @@ export interface PptxSourceReading {
  * charts (their part: titles, series names, categories, values), groups
  * walked into, the branch of an `mc:AlternateContent` PowerPoint renders (the
  * first `mc:Choice` whose `Requires` it understands, else the `mc:Fallback`). Left out,
- * each a decision of the lot (MIKSUDOC « Spécification fonctionnelle » §9.3, STATUS decisions
+ * each a decision of the lot (the slide rules, the decisions
  * (2), (9), (10), (11)), not a tolerance: hidden slides and hidden shapes
  * (`hidden` on `p:cNvPr`), the `mc:AlternateContent` branch not rendered, speaker notes, alt text, layouts
  * and masters, a merged-away cell, OLE/other
@@ -469,7 +469,7 @@ export const readPptxSource = async (bytes: Uint8Array, limits?: ReaderLimits): 
 };
 
 /**
- * The pptx / Google-Slides conservation source (MIKSUDOC « Spécification technique » T11, lot D): one unit per visible slide, in deck order. `deliberateRemovals`
+ * The pptx / Google-Slides conservation source (the word-conservation design, lot D): one unit per visible slide, in deck order. `deliberateRemovals`
  * stays empty — unlike the notice LINES `page-messages.ts` composes for a
  * capped or withheld slide, nothing here is a literal text the page repeats
  * that would need budgeting back in; the declared removals instead never

@@ -5,7 +5,7 @@
  * HOW THIS CHECK DIFFERS FROM THE PDF'S, and why they are two. A declared format says what its text is, so the check
  * COMPARES two readings of the same file — the one that produced the page and an independent one — and reports the
  * words the page lacks, grouped by cause. It never repairs: a word missing from a page built out of declared text is a
- * defect of OUR reader, not a render accident to paper over (MIKSUDOC « Spécification technique » T11). The PDF's
+ * defect of OUR reader, not a render accident to paper over (the word-conservation design). The PDF's
  * check is the opposite: nothing declares its text, so it tiles words and letters, and it DOES repair what it can
  * prove — that half lives in `pdf-skryba/light`.
  *

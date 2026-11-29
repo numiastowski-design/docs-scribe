@@ -1,5 +1,5 @@
 /** A Google Doc's Word export turned into an IR document, through the same reader a .docx file goes through: one
- *  format, one reader (MIKSUDOC « Spécification technique » §5.4). The Word export is taken because it declares text
+ *  format, one reader (the reader design). The Word export is taken because it declares text
  *  boxes and equations (a platform fact observed on the target wiki); the zipped HTML export it replaced, and its converter, were removed
  *  on 24/09/2026. Pure: no I/O beyond the bytes it is given.
  *  Decides: the message a damaged export gets (`UNREADABLE`).
@@ -23,7 +23,7 @@ const unreadable = (): ReaderError => new ReaderError("EXTRACT_FAILED", UNREADAB
 // reader stays ours (UNKNOWN, retried, visibly our defect), never blamed on the export.
 //
 // `drawingSource`: where Google's own image of a drawing comes from (D2 voie A,
-// MIKSUDOC « Spécification fonctionnelle » §9.5), asked only when a drawing is drawn.
+// the drawing rules), asked only when a drawing is drawn.
 export const extractGoogleDoc = async (
   docxBytes: Uint8Array,
   drawingSource?: GoogleDrawingSource,

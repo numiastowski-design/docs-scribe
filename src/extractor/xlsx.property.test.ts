@@ -49,7 +49,7 @@ async function assertNeverCrashesOnlyNamedFailure(bytes: Uint8Array): Promise<vo
   }
 }
 
-describe("extractXlsx - corruption fuzzing, truncation (fuzz: extractors priority 1, MIKSUDOC « Spécification technique » §13)", () => {
+describe("extractXlsx - corruption fuzzing, truncation (fuzz: extractors priority 1, the testing plan)", () => {
   // The property is AWAITED (17/11/2026). Before, the test returned while it was still running: a failure came out as an
   // unhandled rejection of the run, attached to no test, and this one was reported passed.
   it("truncating a real xlsx at any byte percentage never crashes the process, only ever fails named", async () => {
@@ -74,7 +74,7 @@ const XLSX_REQUIRED_PARTS = [
   "xl/sharedStrings.xml",
 ] as const;
 
-describe("extractXlsx - corruption fuzzing, missing required ZIP part (fuzz: extractors priority 1, MIKSUDOC « Spécification technique » §13)", () => {
+describe("extractXlsx - corruption fuzzing, missing required ZIP part (fuzz: extractors priority 1, the testing plan)", () => {
   it("a well-formed ZIP missing a required xlsx part never crashes the process, only ever fails named", async () => {
     await fc.assert(
       fc.asyncProperty(
@@ -118,7 +118,7 @@ async function corruptSheetXmlAt(
   return new Uint8Array(await zip.generateAsync({ type: "uint8array" }));
 }
 
-describe("extractXlsx - corruption fuzzing, malformed sheet XML (fuzz: extractors priority 1, MIKSUDOC « Spécification technique » §13)", () => {
+describe("extractXlsx - corruption fuzzing, malformed sheet XML (fuzz: extractors priority 1, the testing plan)", () => {
   it("an unclosed tag, a raw control character, or an undefined entity injected anywhere in sheet1.xml never crashes the process", async () => {
     await fc.assert(
       fc.asyncProperty(

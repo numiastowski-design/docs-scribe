@@ -7,7 +7,7 @@
  * the REAL golden-corpus fixture, mutated via `jszip` — fast-check only chooses
  * WHERE to truncate, WHICH zip part to drop, WHERE in the XML to corrupt.
  *
- * THE PROPERTIES (MIKSUDOC « Spécification technique » §13, written before any test):
+ * THE PROPERTIES (the testing plan, written before any test):
  *  - P1: never crashes the process — always resolves or throws ReaderError.
  *  - P2: a real failure is a NAMED failure (EXTRACT_FAILED), never UNKNOWN.
  *  - P5: bounded termination — no corrupted input hangs (per-case timeout).
@@ -62,7 +62,7 @@ async function assertNeverCrashesOnlyNamedFailure(bytes: Uint8Array): Promise<vo
   }
 }
 
-describe("extractDocx - corruption fuzzing, truncation (fuzz: extractors priority 1, MIKSUDOC « Spécification technique » §13)", () => {
+describe("extractDocx - corruption fuzzing, truncation (fuzz: extractors priority 1, the testing plan)", () => {
   it("truncating a real docx at any byte percentage never crashes the process, only ever fails named", async () => {
     await fc.assert(
       fc.asyncProperty(
@@ -86,7 +86,7 @@ const DOCX_REQUIRED_PARTS = [
   "word/_rels/document.xml.rels",
 ] as const;
 
-describe("extractDocx - corruption fuzzing, missing required ZIP part (fuzz: extractors priority 1, MIKSUDOC « Spécification technique » §13)", () => {
+describe("extractDocx - corruption fuzzing, missing required ZIP part (fuzz: extractors priority 1, the testing plan)", () => {
   it("a well-formed ZIP missing a required docx part never crashes the process, only ever fails named", async () => {
     await fc.assert(
       fc.asyncProperty(
@@ -133,7 +133,7 @@ async function corruptDocumentXmlAt(
   return new Uint8Array(await zip.generateAsync({ type: "uint8array" }));
 }
 
-describe("extractDocx - corruption fuzzing, malformed document.xml (fuzz: extractors priority 1, MIKSUDOC « Spécification technique » §13)", () => {
+describe("extractDocx - corruption fuzzing, malformed document.xml (fuzz: extractors priority 1, the testing plan)", () => {
   it("an unclosed tag, a raw control character, or an undefined entity injected anywhere in document.xml never crashes the process", async () => {
     await fc.assert(
       fc.asyncProperty(
@@ -150,7 +150,7 @@ describe("extractDocx - corruption fuzzing, malformed document.xml (fuzz: extrac
   });
 });
 
-describe("extractDocx - corruption fuzzing, broken .rels reference (fuzz: extractors priority 1, MIKSUDOC « Spécification technique » §13)", () => {
+describe("extractDocx - corruption fuzzing, broken .rels reference (fuzz: extractors priority 1, the testing plan)", () => {
   it("a relationship pointing at a part that doesn't exist never crashes the process", async () => {
     await fc.assert(
       fc.asyncProperty(fc.constantFrom(...REAL_FIXTURES), async (fixtureName) => {
