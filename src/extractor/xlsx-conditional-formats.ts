@@ -10,10 +10,9 @@
  *  missing priority, `between` with its bounds reversed) stands before the answer and could change the format (it
  *  carries a `numFmt`) or end the walk (`stopIfTrue`). A rule that changes only colours, fonts or borders changes no
  *  text and is passed over. An abstention is counted per cell (`xlsx.ts`: `conditional-format-unread`). Limit: text cells are not judged (a `numFmt` only writes numbers here).
- *  Limit: the conservation reading (`pipeline/source-reading-xlsx.ts`) does not read conditional formats: a rule
- *  hiding a number (`;;;`) would be reported there as a missing cell, visible, never silent.
+ *  The word-loss reading (`pipeline/source-reading-xlsx.ts`) asks the same decision (review 29/11/2026).
  *  NOT here: writing the number (`xlsx-number-format.ts`), the cell's own format (`xlsx-cells.ts`).
- *  Called by: `xlsx-cells.ts`. */
+ *  Called by: `xlsx-cells.ts`, `pipeline/source-reading-xlsx.ts`. */
 
 import { isXsdTrue } from "../lib/ooxml-bool";
 import {

@@ -105,6 +105,7 @@
 
 import { type ReaderLimits } from "doc-ir";
 import { isDate1904Workbook, serialOfIsoDate, writeNumberCell } from "../extractor/xlsx-number-format";
+import { conditionalFormatsOf, dxfFormatCodesOf, type ConditionalFormats } from "../extractor/xlsx-conditional-formats";
 import { NO_CAP } from "doc-ir/internal";
 import {
   addChartTable,
@@ -277,6 +278,8 @@ const isDateTimeCode = (code: string): boolean => {
 interface XlsxStyles {
   cellXfs: readonly number[];
   numFmts: ReadonlyMap<number, string>;
+  /** The number format code of each differential format, for conditional formatting (`dxfFormatCodesOf`). */
+  dxfCodes: readonly (string | undefined)[];
 }
 
 const readStyles = async (xmlOf: (path: string) => Promise<N | undefined>): Promise<XlsxStyles> => {
@@ -292,7 +295,7 @@ const readStyles = async (xmlOf: (path: string) => Promise<N | undefined>): Prom
   const cellXfs = (cellXfsEl ? kidsOf(cellXfsEl).filter((c) => tagOf(c) === "xf") : []).map((xf) =>
     Number(attrOf(xf, "numFmtId") ?? "0"),
   );
-  return { cellXfs, numFmts };
+  return { cellXfs, numFmts, dxfCodes: styles ? dxfFormatCodesOf(styles) : [] };
 };
 
 /** The number-format CODE of a cell's style: the workbook's custom code, or
@@ -365,8 +368,13 @@ const codeHides = (code: string | undefined, kind: "positive" | "negative" | "ze
  *  date (always positive here) or a text under an empty 4th section. The
  *  extractor publishes no text for it and drops it from the kept grid, so it
  *  is never expected, nor does it keep its row or column. */
-const hiddenByFormat = (cell: N, styles: XlsxStyles, date1904: boolean): boolean => {
-  const code = formatCodeOf(cell, styles);
+const hiddenByFormat = (
+  cell: N,
+  styles: XlsxStyles,
+  date1904: boolean,
+  conditionalCode: string | undefined,
+): boolean => {
+  const code = conditionalCode ?? formatCodeOf(cell, styles);
   if (code === undefined) return false;
   const t = attrOf(cell, "t");
   if (t === "d") {
@@ -573,6 +581,33 @@ const collectCandidates = (
     kept.numericCandidates.push({ ref: `${colLetters(colNum)}${rowNum}`, rowNum, colNum, cause });
 };
 
+/** The number the page formats a cell from (`xlsx-cells.ts#readCellValue`): the serial of a `t="d"` cell
+ *  (`serialOfIsoDate`), the finite number of any type the page reads as a number; undefined otherwise. */
+const numericValueOf = (cell: N, date1904: boolean): number | undefined => {
+  const t = attrOf(cell, "t");
+  if (t === "s" || t === "inlineStr" || t === "str" || t === "b" || t === "e") return undefined;
+  const v = first(cell, "v");
+  const raw = v === undefined ? "" : textOf(v);
+  if (raw.trim().length === 0) return undefined;
+  if (t === "d") return serialOfIsoDate(raw, date1904);
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : undefined;
+};
+
+/** The number format conditional formatting gives a numeric cell (M3, review 29/11/2026): the page's own decision
+ *  (`extractor/xlsx-conditional-formats.ts`, the standard's rule shared like the formatter), so a rule that hides or
+ *  empties the number on the page leaves the cell expected nowhere. */
+const conditionalCodeOf = (
+  cell: N,
+  at: { rowNum: number; colNum: number },
+  conditional: ConditionalFormats,
+  date1904: boolean,
+): string | undefined => {
+  if (!conditional.outcomeOf || !Number.isFinite(at.rowNum)) return undefined;
+  const value = numericValueOf(cell, date1904);
+  return value === undefined ? undefined : conditional.outcomeOf(at.rowNum - 1, at.colNum - 1, value).formatCode;
+};
+
 /** The cells of one row of the sheet data. */
 const readRowCells = (
   kept: KeptCells,
@@ -580,6 +615,7 @@ const readRowCells = (
   rowNum: number,
   hiddenCols: ReadonlySet<number>,
   parts: Pick<WorkbookParts, "shared" | "styles" | "date1904">,
+  conditional: ConditionalFormats,
 ): void => {
   const rowHidden = attrOf(row, "hidden") === "1" || attrOf(row, "hidden") === "true";
   let previousCol = 0;
@@ -590,7 +626,8 @@ const readRowCells = (
     if (!cellIsFilled(cell, parts.shared)) continue;
     // Shows nothing, so the published table has no cell there and the
     // kept grid drops its line: same as an unfilled cell.
-    if (hiddenByFormat(cell, parts.styles, parts.date1904)) continue;
+    const conditionalCode = conditionalCodeOf(cell, { rowNum, colNum }, conditional, parts.date1904);
+    if (hiddenByFormat(cell, parts.styles, parts.date1904, conditionalCode)) continue;
     // The trim `sheet-grid.ts#keptLinesOf` applies in production: a
     // filled cell in a hidden row OR column keeps NEITHER line — the
     // row is not "kept" just because a hidden column happens to fill
@@ -617,10 +654,16 @@ const readKeptCells = (
     keptCells: [],
   };
   const sheetData = first(ws, "sheetData");
+  const rows = sheetData ? kidsOf(sheetData).filter((c) => tagOf(c) === "row") : [];
+  let numericCount = 0;
+  for (const row of rows)
+    for (const cell of kidsOf(row))
+      if (tagOf(cell) === "c" && numericValueOf(cell, parts.date1904) !== undefined) numericCount++;
+  const conditional = conditionalFormatsOf(ws, parts.styles.dxfCodes, numericCount);
   // §18.3.1.73 row@r and §18.3.1.4 c@r are optional: an absent one is the
   // next after its predecessor (the extractor's rule, `xlsx-cells.ts`).
   let previousRow = 0;
-  for (const row of sheetData ? kidsOf(sheetData).filter((c) => tagOf(c) === "row") : []) {
+  for (const row of rows) {
     const declaredRow = Number(attrOf(row, "r"));
     const rowNum = Number.isInteger(declaredRow) && declaredRow >= 1 ? declaredRow : previousRow + 1;
     previousRow = rowNum;
@@ -629,7 +672,7 @@ const readKeptCells = (
     // plan, where this copy goes). The page's `xlsx-cells.ts` uses the helper, and the frozen-header abstention of
     // `declaredHeaderRowsOf` needs the two to agree — pinned by the hidden-row tests of this reading (revue 27/10, tour 9).
     if (attrOf(row, "hidden") === "1" || attrOf(row, "hidden") === "true") kept.hiddenRows.add(rowNum);
-    readRowCells(kept, row, rowNum, hiddenCols, parts);
+    readRowCells(kept, row, rowNum, hiddenCols, parts, conditional);
   }
   return kept;
 };

@@ -8,19 +8,22 @@ import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 
 import { extractXlsx } from "./xlsx";
+import { readXlsxConservationSource } from "../pipeline/source-reading-xlsx";
+import { isDeclaredFormatSource } from "../pipeline/conservation-source";
 import { PAGE_SIZED_LIMITS } from "./page-caps.test.support";
 
 const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 
-/** dxf 0: `0.00" big"`; dxf 1: `0" small"`; dxf 2: a fill colour only. Every cell uses cellXfs 0 (`0.0`). */
+/** dxf 0: `0.00" big"`; dxf 1: `0" small"`; dxf 2: a fill colour only; dxf 3: `;;;` (hides). Every cell uses cellXfs 0 (`0.0`). */
 const STYLES =
   `${DECL}<styleSheet xmlns="${MAIN}"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>` +
-  '<cellXfs count="1"><xf numFmtId="164"/></cellXfs><dxfs count="3">' +
+  '<cellXfs count="1"><xf numFmtId="164"/></cellXfs><dxfs count="4">' +
   '<dxf><numFmt numFmtId="200" formatCode="0.00&quot; big&quot;"/></dxf>' +
   '<dxf><numFmt numFmtId="201" formatCode="0&quot; small&quot;"/></dxf>' +
-  '<dxf><fill><patternFill><bgColor rgb="FFFF0000"/></patternFill></fill></dxf></dxfs></styleSheet>';
+  '<dxf><fill><patternFill><bgColor rgb="FFFF0000"/></patternFill></fill></dxf>' +
+  '<dxf><numFmt numFmtId="202" formatCode=";;;"/></dxf></dxfs></styleSheet>';
 
 /** One sheet, A1..An holding `values`, with the conditional formatting `cf` (worksheet children after sheetData). */
 const workbook = async (values: readonly number[], cf: string): Promise<Uint8Array> => {
@@ -178,5 +181,17 @@ describe("review 29/11, nit (b) — an Excel 2010 conditional format (x14, in ex
     expect(notices.filter((n) => n.kind === "conditional-format-unread")).toEqual([
       { kind: "conditional-format-unread", sheet: "S", count: 1 },
     ]);
+  });
+});
+
+describe("review 29/11, nit (c) — the word-loss reading applies the same conditional-format decision as the page", () => {
+  it("a rule that hides the number (;;;): the page shows nothing, the reading expects nothing", async () => {
+    const cf = block("A1", rule('type="cellIs" dxfId="3" priority="1" operator="greaterThan"', ["0"]));
+    const bytes = await workbook([5, -1], cf);
+    expect(await texts([5, -1], cf)).toEqual(["-1.0"]);
+    const source = await readXlsxConservationSource(bytes, PAGE_SIZED_LIMITS);
+    if (!isDeclaredFormatSource(source)) throw new Error("expected a declared-format source");
+    // Failure value: [ "S!A1", "S!A2" ] (the reading never applied conditional formats).
+    expect((source.numericCells ?? []).map((cell) => cell.ref)).toEqual(["S!A2"]);
   });
 });
