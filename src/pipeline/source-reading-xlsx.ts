@@ -105,7 +105,12 @@
 
 import { type ReaderLimits } from "doc-ir";
 import { isDate1904Workbook, serialOfIsoDate, writeNumberCell } from "../extractor/xlsx-number-format";
-import { conditionalFormatsOf, dxfFormatCodesOf, type ConditionalFormats } from "../extractor/xlsx-conditional-formats";
+import {
+  conditionalFormatsOf,
+  dxfFormatCodesOf,
+  numericCellCountOf,
+  type ConditionalFormats,
+} from "../extractor/xlsx-conditional-formats";
 import { NO_CAP } from "doc-ir/internal";
 import {
   addChartTable,
@@ -655,11 +660,8 @@ const readKeptCells = (
   };
   const sheetData = first(ws, "sheetData");
   const rows = sheetData ? kidsOf(sheetData).filter((c) => tagOf(c) === "row") : [];
-  let numericCount = 0;
-  for (const row of rows)
-    for (const cell of kidsOf(row))
-      if (tagOf(cell) === "c" && numericValueOf(cell, parts.date1904) !== undefined) numericCount++;
-  const conditional = conditionalFormatsOf(ws, parts.styles.dxfCodes, numericCount);
+  // The page's own count (`numericCellCountOf`), so the work bound decides the same on both sides.
+  const conditional = conditionalFormatsOf(ws, parts.styles.dxfCodes, numericCellCountOf(ws, parts.date1904));
   // §18.3.1.73 row@r and §18.3.1.4 c@r are optional: an absent one is the
   // next after its predecessor (the extractor's rule, `xlsx-cells.ts`).
   let previousRow = 0;

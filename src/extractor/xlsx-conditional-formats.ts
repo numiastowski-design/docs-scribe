@@ -15,6 +15,7 @@
  *  Called by: `xlsx-cells.ts`, `pipeline/source-reading-xlsx.ts`. */
 
 import { isXsdTrue } from "../lib/ooxml-bool";
+import { serialOfIsoDate } from "./xlsx-number-format";
 import {
   attributeOf,
   childNodesOf,
@@ -270,6 +271,41 @@ export interface ConditionalFormats {
   readonly checksPerCell?: number;
   readonly overBounds?: true;
 }
+
+const NOT_NUMERIC_TYPES: ReadonlySet<string> = new Set(["s", "inlineStr", "str", "b", "e"]);
+
+/** The numeric cells of a sheet, the count the work bound multiplies (counter-review 29/11/2026): one per distinct
+ *  reference, the last `<c>` of a reference deciding (a cell's `r`, else the next column of its row; a row's `r`, else
+ *  the next row: §18.3.1.73, §18.3.1.4), numeric when its `<v>` is a finite number (`t` absent, `n` or another type
+ *  read as a number) or a `t="d"` date (`serialOfIsoDate`). The page and the word-loss reading both count with this
+ *  function, so a sheet near the bound decides the same on both sides. */
+export const numericCellCountOf = (sheetXml: XNode, date1904: boolean): number => {
+  const numeric = new Map<string, boolean>();
+  let rowIndex = -1;
+  for (const sheetData of findChildren(sheetXml, "sheetData")) {
+    for (const row of findChildren(sheetData, "row")) {
+      const declaredRow = Number(attributeOf(row, "r"));
+      rowIndex = Number.isInteger(declaredRow) && declaredRow >= 1 ? declaredRow - 1 : rowIndex + 1;
+      let colIndex = -1;
+      for (const cell of findChildren(row, "c")) {
+        const at = cellOf(attributeOf(cell, "r") ?? "");
+        const cellRow = at?.row ?? rowIndex;
+        colIndex = at?.col ?? colIndex + 1;
+        const v = findChild(cell, "v");
+        const raw = v === undefined ? "" : textContentOf(v);
+        if (raw.trim().length === 0) continue;
+        const type = attributeOf(cell, "t") ?? "n";
+        const isNumeric =
+          !NOT_NUMERIC_TYPES.has(type) &&
+          (type === "d" ? serialOfIsoDate(raw, date1904) !== undefined : Number.isFinite(Number(raw)));
+        numeric.set(`${cellRow}:${colIndex}`, isNumeric);
+      }
+    }
+  }
+  let count = 0;
+  for (const isNumeric of numeric.values()) if (isNumeric) count++;
+  return count;
+};
 
 /** The conditional formatting of a sheet holding `numericCellCount` numeric cells (`ConditionalFormats`). */
 export const conditionalFormatsOf = (

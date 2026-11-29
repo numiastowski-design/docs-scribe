@@ -12,7 +12,7 @@ import { isXsdTrue } from "../lib/ooxml-bool";
 import { externalLinkTarget } from "../lib/external-link-target";
 import { ReaderError } from "doc-ir";
 import { type OpcPackage, readOrFlag, findRelationshipOfKind } from "./ooxml/package";
-import { conditionalFormatsOf, dxfFormatCodesOf } from "./xlsx-conditional-formats";
+import { conditionalFormatsOf, dxfFormatCodesOf, numericCellCountOf } from "./xlsx-conditional-formats";
 import { isDate1904Workbook, serialOfIsoDate } from "./xlsx-number-format";
 import {
   attributeOf,
@@ -570,8 +570,7 @@ const applyConditionalNumberFormats = (
   cells: Map<string, WorksheetCell>,
 ): CellAddress[] => {
   const unread: CellAddress[] = [];
-  let numericCount = 0;
-  for (const cell of cells.values()) if (cell.value.t === "n") numericCount++;
+  const numericCount = numericCellCountOf(sheetXml, workbook.date1904);
   const formats = conditionalFormatsOf(sheetXml, workbook.dxfFormatCodes ?? [], numericCount);
   if (formats.outcomeOf === undefined && formats.overBounds === undefined) return unread;
   for (const [reference, cell] of cells) {

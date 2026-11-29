@@ -212,3 +212,29 @@ describe("counter-review 29/11, test gap — past the conditional-format bounds,
     ]);
   });
 });
+
+describe("counter-review 29/11, nit — the page and the reading count the same numeric cells for the bound", () => {
+  it('a sheet repeating r="A1" right at the bound: both sides evaluate, the hidden A1 is expected nowhere', async () => {
+    // 1 block + 9 998 ranges + 1 rule = 10 000 checks per cell: 1 000 distinct numbers sit exactly at the bound.
+    const others = Array.from({ length: 9_997 }, (_, i) => `Z${i + 1}`).join(" ");
+    const cf = `<conditionalFormatting sqref="A1 ${others}">${rule('type="cellIs" dxfId="3" priority="1" operator="greaterThan"', ["0"])}</conditionalFormatting>`;
+    const zip = await JSZip.loadAsync(
+      await workbook(
+        Array.from({ length: 1_000 }, (_, i) => i + 1),
+        cf,
+      ),
+    );
+    const sheet = (await zip.file("xl/worksheets/sheet1.xml")?.async("string")) ?? "";
+    // A second <c r="A1"> in a row of its own: one more raw cell, the same reference.
+    zip.file(
+      "xl/worksheets/sheet1.xml",
+      sheet.replace("</sheetData>", '<row r="1001"><c r="A1" s="0"><v>1</v></c></row></sheetData>'),
+    );
+    const bytes = await zip.generateAsync({ type: "uint8array" });
+    // No page caps: the sheet holds 1 000 rows.
+    const source = await readXlsxConservationSource(bytes);
+    if (!isDeclaredFormatSource(source)) throw new Error("expected a declared-format source");
+    // Failure value: S!A1 expected (the reading counted 1 001 raw cells, passed the bound and evaluated nothing).
+    expect((source.numericCells ?? []).map((cell) => cell.ref)).not.toContain("S!A1");
+  });
+});
