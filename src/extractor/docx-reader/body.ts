@@ -592,10 +592,11 @@ const appendRunChild = (
       break;
     // A VML text box: its paragraphs follow the paragraph, like a
     // DrawingML one. Reached outside mc:AlternateContent, or inside its
-    // Fallback when no Choice is one the reader understands. Limit: a VML box is
-    // never judged hidden or off the page — it is always published.
+    // Fallback when no Choice is one the reader understands. A shape wholly
+    // off the page gives nothing (`objects.ts#isVmlOffPage`). Limit: a VML box
+    // is never judged hidden.
     case "w:pict": {
-      const blocks = readVmlTextBoxes(childNode).flatMap((box) => readBlocks(box, ctx));
+      const blocks = readVmlTextBoxes(childNode, ctx.page).flatMap((box) => readBlocks(box, ctx));
       for (const block of blocks) ctx.textBoxBlocks?.add(block);
       if (blocks.length > 0) pieces.push({ kind: "after", blocks, anchor: undefined });
       break;

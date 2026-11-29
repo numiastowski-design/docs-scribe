@@ -193,19 +193,19 @@ export const readDrawing = (drawing: XNode, imageLookup: ImageLookup): DrawingCo
  * for a text box outside any `mc:AlternateContent`: every
  * `v:textbox` → `w:txbxContent` in file order. VML declares no DrawingML
  * offsets to order them by, so the file order stands. A VML shape without a
- * text box (a horizontal line, a rectangle) gives nothing.
+ * text box (a horizontal line, a rectangle) gives nothing. A shape of the
+ * picture wholly off the page (`isVmlOffPage`, judged on the picture's own
+ * shapes only) gives nothing either.
  */
-export const readVmlTextBoxes = (pict: XNode): XNode[] => {
+export const readVmlTextBoxes = (pict: XNode, page?: PageSize): XNode[] => {
   const found: XNode[] = [];
-  const walk = (node: XNode): void => {
-    for (const childNode of childNodesOf(node)) {
-      if (qualifiedNameOf(childNode) === "v:textbox") {
-        const content = findChild(childNode, "w:txbxContent");
-        if (content) found.push(content);
-      } else walk(childNode);
-    }
+  const visit = (node: XNode): void => {
+    if (qualifiedNameOf(node) === "v:textbox") {
+      const content = findChild(node, "w:txbxContent");
+      if (content) found.push(content);
+    } else for (const childNode of childNodesOf(node)) visit(childNode);
   };
-  walk(pict);
+  for (const shape of childNodesOf(pict)) if (!isVmlOffPage(shape, page)) visit(shape);
   return found;
 };
 
@@ -319,48 +319,106 @@ export const fallbackPictureRelIds = (node: XNode): string[] =>
     qualifiedNameOf(childNode) === "mc:Fallback" ? fallbackPictureIds(childNode) : fallbackPictureRelIds(childNode),
   );
 
-/** A page's size, in EMU. */
+/** A range of positions on one axis, in EMU. */
+export interface Span {
+  readonly min: number;
+  readonly max: number;
+}
+
+/** A page's size, in EMU, and where its margins start. */
 export interface PageSize {
   readonly widthEmu: number;
   readonly heightEmu: number;
+  /** Where `relativeFrom="margin"` starts across the page (ECMA-376 Part 1 §20.4.3.4 ST_RelFromH « margin »: Page
+   *  Margin; §17.6.11 `w:pgMar`): from the smallest left or right margin of any section to the largest one plus its
+   *  gutter. The range covers mirrored margins (§17.15.1.57 `w:mirrorMargins`) and a gutter on either side without
+   *  reading the settings. Absent when a section declares no readable margin: such an anchor is not judged. */
+  readonly marginX?: Span | undefined;
+  /** The same downwards (§20.4.3.5 ST_RelFromV « margin »; `w:top`, plus the gutter for §17.15.1.50 `w:gutterAtTop`).
+   *  Absent also when a top margin is negative (`w:top` is signed; what Word measures from then is not settled here:
+   *  limit, not judged). */
+  readonly marginY?: Span | undefined;
 }
 
 /** EMU per twentieth of a point: 12 700 / 20. */
 const EMU_PER_TWIP = 635;
 
+const widen = (span: Span | undefined, min: number, max: number): Span =>
+  span ? { min: Math.min(span.min, min), max: Math.max(span.max, max) } : { min, max };
+
+const nonNegative = (raw: string | undefined): number | undefined => {
+  const value = finiteNumber(raw);
+  return value !== undefined && value >= 0 ? value : undefined;
+};
+
+/** The margins of one `w:sectPr` (twips): undefined when `w:left`, `w:right` or `w:top` is absent or negative. An absent
+ *  `w:gutter` counts 0 (chosen bias: CT_PageMar makes it required and Word always writes it). */
+const sectionMargins = (sectPr: XNode): { readonly x: Span | undefined; readonly y: Span | undefined } | undefined => {
+  const pgMar = findChild(sectPr, "w:pgMar");
+  if (!pgMar) return undefined;
+  const gutter = attributeOf(pgMar, "w:gutter") === undefined ? 0 : nonNegative(attributeOf(pgMar, "w:gutter"));
+  const left = nonNegative(attributeOf(pgMar, "w:left"));
+  const right = nonNegative(attributeOf(pgMar, "w:right"));
+  const top = nonNegative(attributeOf(pgMar, "w:top"));
+  if (gutter === undefined) return undefined;
+  return {
+    x:
+      left === undefined || right === undefined
+        ? undefined
+        : { min: Math.min(left, right), max: Math.max(left, right) + gutter },
+    y: top === undefined ? undefined : { min: top, max: top + gutter },
+  };
+};
+
+/** The sections (`w:sectPr`) under a node, in document order. */
+const sectionsOf = (node: XNode, found: XNode[] = []): XNode[] => {
+  for (const childNode of childNodesOf(node)) {
+    const tag = qualifiedNameOf(childNode);
+    if (tag === undefined || tag === "#text") continue;
+    if (tag === "w:sectPr") found.push(childNode);
+    else sectionsOf(childNode, found);
+  }
+  return found;
+};
+
+const spanInEmu = (span: Span | undefined): Span | undefined =>
+  span ? { min: span.min * EMU_PER_TWIP, max: span.max * EMU_PER_TWIP } : undefined;
+
 /** The LARGEST page of the document: the widest and the tallest `w:pgSz` of
  *  its sections, in twips — a box outside the largest page is outside every
- *  page. `undefined` when a section declares no readable size (no default
- *  page is guessed) or there is none. */
+ *  page — and the range its margins start in (`PageSize#marginX`, `#marginY`:
+ *  absent as soon as one section's margin is unreadable). `undefined` when a
+ *  section declares no readable size (no default page is guessed) or there is
+ *  none. */
 export const findLargestPage = (body: XNode): PageSize | undefined => {
+  const sections = sectionsOf(body);
+  if (sections.length === 0) return undefined;
   let width = 0;
   let height = 0;
-  let sectionCount = 0;
-  let unreadable = false;
-  const walk = (node: XNode): void => {
-    for (const childNode of childNodesOf(node)) {
-      const tag = qualifiedNameOf(childNode);
-      if (tag === undefined || tag === "#text") continue;
-      if (tag === "w:sectPr") {
-        sectionCount++;
-        const pgSz = findChild(childNode, "w:pgSz");
-        const declaredWidth = pgSz ? finiteNumber(attributeOf(pgSz, "w:w")) : undefined;
-        const declaredHeight = pgSz ? finiteNumber(attributeOf(pgSz, "w:h")) : undefined;
-        if (declaredWidth === undefined || declaredHeight === undefined || declaredWidth <= 0 || declaredHeight <= 0)
-          unreadable = true;
-        else {
-          width = Math.max(width, declaredWidth);
-          height = Math.max(height, declaredHeight);
-        }
-        continue;
-      }
-      walk(childNode);
-    }
+  let marginX: Span | undefined;
+  let marginY: Span | undefined;
+  let marginXRead = true;
+  let marginYRead = true;
+  for (const sectPr of sections) {
+    const pgSz = findChild(sectPr, "w:pgSz");
+    const declaredWidth = pgSz ? finiteNumber(attributeOf(pgSz, "w:w")) : undefined;
+    const declaredHeight = pgSz ? finiteNumber(attributeOf(pgSz, "w:h")) : undefined;
+    if (declaredWidth === undefined || declaredHeight === undefined || declaredWidth <= 0 || declaredHeight <= 0)
+      return undefined;
+    width = Math.max(width, declaredWidth);
+    height = Math.max(height, declaredHeight);
+    const margins = sectionMargins(sectPr);
+    if (margins?.x) marginX = widen(marginX, margins.x.min, margins.x.max);
+    else marginXRead = false;
+    if (margins?.y) marginY = widen(marginY, margins.y.min, margins.y.max);
+    else marginYRead = false;
+  }
+  return {
+    widthEmu: width * EMU_PER_TWIP,
+    heightEmu: height * EMU_PER_TWIP,
+    marginX: marginXRead ? spanInEmu(marginX) : undefined,
+    marginY: marginYRead ? spanInEmu(marginY) : undefined,
   };
-  walk(body);
-  return sectionCount === 0 || unreadable
-    ? undefined
-    : { widthEmu: width * EMU_PER_TWIP, heightEmu: height * EMU_PER_TWIP };
 };
 
 const isRotated = (node: XNode): boolean =>
@@ -378,15 +436,30 @@ export const isHiddenDrawing = (drawing: XNode): boolean => {
   return isHiddenFlag(docPr ? attributeOf(docPr, "hidden") : undefined);
 };
 
+/** Whether a box starting anywhere in `start` lies wholly outside `[0, limit]`: past the limit from its smallest start,
+ *  before 0 from its largest. An unknown start is never outside. */
+const isSpanOutside = (start: Span | undefined, size: number, limit: number): boolean =>
+  start !== undefined && (start.min >= limit || (start.max < limit && isWhollyOutside(start.max, size, limit)));
+
+/** Where an offset measured from `relativeFrom` lands on the page: from the page edge, or from the margin range. Any
+ *  other frame is unknown. */
+const placedFrom = (relativeFrom: string | undefined, offset: number, margin: Span | undefined): Span | undefined => {
+  if (relativeFrom === "page") return { min: offset, max: offset };
+  if (relativeFrom === "margin" && margin) return { min: margin.min + offset, max: margin.max + offset };
+  return undefined;
+};
+
 /** Whether a floating drawing lies ENTIRELY outside the page, so that Word
  *  does not display it (02/10/2026). Decided only on what is declared: an
- *  anchor `wp:positionH`/`wp:positionV` `relativeFrom="page"` with a
- *  `wp:posOffset` (or `wp:simplePos`, page coordinates), plus its
+ *  anchor `wp:positionH`/`wp:positionV` with a `wp:posOffset` (ECMA-376
+ *  Part 1 §20.4.2.10, §20.4.2.11, §20.4.2.12) `relativeFrom="page"`, or
+ *  `relativeFrom="margin"` from the section margins (§20.4.3.4, §20.4.3.5;
+ *  29/11/2026), or `wp:simplePos` (page coordinates, §20.4.2.13), plus its
  *  `wp:extent`. One axis wholly outside is enough; a box PARTLY on the page is
- *  displayed. Limit: anything else — another frame (margin, column,
- *  paragraph…), an alignment instead of an offset, a rotated shape, an unknown
- *  page, an inline drawing — is kept unjudged: only what is
- *  PROVABLY off the page is dropped. */
+ *  displayed. Limit: anything else — another frame (column, character,
+ *  paragraph, line, one margin side…), an alignment instead of an offset, a
+ *  rotated shape, an unknown page or margin, an inline drawing — is kept
+ *  unjudged: only what is PROVABLY off the page is dropped. */
 export const isOffPage = (drawing: XNode, page: PageSize | undefined): boolean => {
   const frame = findChild(drawing, "wp:anchor");
   if (!frame || !page || isRotated(frame)) return false;
@@ -394,23 +467,96 @@ export const isOffPage = (drawing: XNode, page: PageSize | undefined): boolean =
   const cx = extent ? finiteNumber(attributeOf(extent, "cx")) : undefined;
   const cy = extent ? finiteNumber(attributeOf(extent, "cy")) : undefined;
   if (cx === undefined || cy === undefined) return false;
-  const outside = (start: number | undefined, size: number, limit: number): boolean =>
-    start !== undefined && isWhollyOutside(start, size, limit);
   if (isOnOff(attributeOf(frame, "simplePos"), false)) {
     const simplePos = findChild(frame, "wp:simplePos");
-    return (
-      outside(simplePos ? finiteNumber(attributeOf(simplePos, "x")) : undefined, cx, page.widthEmu) ||
-      outside(simplePos ? finiteNumber(attributeOf(simplePos, "y")) : undefined, cy, page.heightEmu)
-    );
+    const at = (name: string): Span | undefined => {
+      const value = simplePos ? finiteNumber(attributeOf(simplePos, name)) : undefined;
+      return value === undefined ? undefined : { min: value, max: value };
+    };
+    return isSpanOutside(at("x"), cx, page.widthEmu) || isSpanOutside(at("y"), cy, page.heightEmu);
   }
-  const offsetOnPage = (tag: string): number | undefined => {
+  const placed = (tag: string, margin: Span | undefined): Span | undefined => {
     const positionElement = findChild(frame, tag);
-    if (!positionElement || attributeOf(positionElement, "relativeFrom") !== "page") return undefined;
-    const posOffset = findChild(positionElement, "wp:posOffset");
-    return posOffset ? finiteNumber(textContentOf(posOffset).trim()) : undefined;
+    const posOffset = positionElement ? findChild(positionElement, "wp:posOffset") : undefined;
+    const offset = posOffset ? finiteNumber(textContentOf(posOffset).trim()) : undefined;
+    return positionElement && offset !== undefined
+      ? placedFrom(attributeOf(positionElement, "relativeFrom"), offset, margin)
+      : undefined;
   };
   return (
-    outside(offsetOnPage("wp:positionH"), cx, page.widthEmu) ||
-    outside(offsetOnPage("wp:positionV"), cy, page.heightEmu)
+    isSpanOutside(placed("wp:positionH", page.marginX), cx, page.widthEmu) ||
+    isSpanOutside(placed("wp:positionV", page.marginY), cy, page.heightEmu)
   );
+};
+
+/** EMU per unit of the absolute lengths a VML `style` may carry (CSS2 §4.3.2, whose units VML's style takes: Microsoft
+ *  VML reference « Units »). Pixels, and unitless numbers (pixels too), depend on the screen: not read (limit). */
+const VML_UNIT_EMU: ReadonlyMap<string, number> = new Map([
+  ["pt", EMU_PER_PT],
+  ["pc", 12 * EMU_PER_PT],
+  ["in", 914_400],
+  ["cm", 360_000],
+  ["mm", 36_000],
+]);
+
+/** A VML length in EMU: a decimal number followed by an absolute unit; undefined otherwise. */
+const vmlLength = (raw: string | undefined): number | undefined => {
+  const perUnit = raw === undefined ? undefined : VML_UNIT_EMU.get(raw.slice(-2));
+  if (raw === undefined || perUnit === undefined) return undefined;
+  const digits = raw.slice(0, -2).trim();
+  const value = digits === "" ? Number.NaN : Number(digits);
+  return Number.isFinite(value) ? value * perUnit : undefined;
+};
+
+/** The properties of a VML `style` (`name:value;…`), names and values trimmed and lower-cased; the last one wins, as in
+ *  CSS. */
+const vmlStyle = (style: string): ReadonlyMap<string, string> => {
+  const properties = new Map<string, string>();
+  for (const declaration of style.split(";")) {
+    const colon = declaration.indexOf(":");
+    if (colon > 0)
+      properties.set(
+        declaration.slice(0, colon).trim().toLowerCase(),
+        declaration
+          .slice(colon + 1)
+          .trim()
+          .toLowerCase(),
+      );
+  }
+  return properties;
+};
+
+/** Where a VML shape's box starts on one axis: `margin-left`/`margin-top` measured from
+ *  `mso-position-horizontal-relative`/`mso-position-vertical-relative` `page` or `margin`, when
+ *  `mso-position-horizontal`/`mso-position-vertical` is absent or `absolute` (an alignment overrides the offset). */
+const vmlPlaced = (
+  style: ReadonlyMap<string, string>,
+  axis: "horizontal" | "vertical",
+  margin: Span | undefined,
+): Span | undefined => {
+  const alignment = style.get(`mso-position-${axis}`);
+  const offset = vmlLength(style.get(axis === "horizontal" ? "margin-left" : "margin-top"));
+  if ((alignment !== undefined && alignment !== "absolute") || offset === undefined) return undefined;
+  return placedFrom(style.get(`mso-position-${axis}-relative`), offset, margin);
+};
+
+/** Whether a VML shape of a `w:pict` lies ENTIRELY outside the page (M14, 29/11/2026), by its `style` (ECMA-376
+ *  Part 4, VML `shape` element, `style` attribute; Microsoft VML reference « Position »: `absolute` is what Word's
+ *  floating objects use; « Margin-Left »: the box's left edge from its anchor; « MSO-Position-Horizontal-Relative »:
+ *  `margin`, `page`, `text`, `char`). Judged only when `position:absolute`, not rotated, with an absolute-unit
+ *  `width`/`height` and an offset from the page or the margin; one axis wholly outside is enough. Limit: the `text`
+ *  and `char` frames, an absent frame, pixels, and a shape inside a `v:group` (group coordinates) stay unjudged. */
+export const isVmlOffPage = (shape: XNode, page: PageSize | undefined): boolean => {
+  const raw = attributeOf(shape, "style");
+  if (!page || raw === undefined) return false;
+  const style = vmlStyle(raw);
+  const rotation = style.get("rotation");
+  if (style.get("position") !== "absolute" || (rotation !== undefined && Number(rotation) !== 0)) return false;
+  const width = vmlLength(style.get("width"));
+  const height = vmlLength(style.get("height"));
+  const outside = (size: number | undefined, axis: "horizontal" | "vertical", limit: number): boolean =>
+    size !== undefined &&
+    size >= 0 &&
+    isSpanOutside(vmlPlaced(style, axis, axis === "horizontal" ? page.marginX : page.marginY), size, limit);
+  return outside(width, "horizontal", page.widthEmu) || outside(height, "vertical", page.heightEmu);
 };

@@ -1450,11 +1450,101 @@ describe("M14 (02/10) — a drawing anchored entirely off the page is not publis
     expect(await published(body)).toEqual(["inside", "straddles right", "straddles left"]);
   });
 
-  it("an anchor relative to anything but the page cannot be resolved: published, however far its offset", async () => {
+  it("an anchor relative to a column or a paragraph cannot be resolved: published, however far its offset", async () => {
+    const body = box("column far", { from: "column", offset: 90_000_000 }, { from: "paragraph", offset: 90_000_000 });
+    expect(await published(body)).toEqual(["column far"]);
+  });
+
+  // M14 leftover (29/11/2026): `relativeFrom="margin"` starts at the section's `w:pgMar` (ECMA-376 Part 1 §20.4.3.4
+  // ST_RelFromH « margin » = Page Margin, §20.4.3.5 ST_RelFromV, §17.6.11 pgMar). A4 margins: 1440 twips = 914 400 EMU.
+  const margin = (x: number, y: number): [{ from: string; offset: number }, { from: string; offset: number }] => [
+    { from: "margin", offset: x },
+    { from: "margin", offset: y },
+  ];
+  const publishedWith = async (body: string, section: string): Promise<string[]> => {
+    const { doc } = await readDocx(await synthetic({ body: body + section }));
+    return plainTexts(doc.blocks).filter((t) => !t.startsWith("host"));
+  };
+
+  it("relative to the margin, wholly past the right or the bottom edge of the page: not published", async () => {
     const body =
-      box("column far", { from: "column", offset: 90_000_000 }, { from: "paragraph", offset: 90_000_000 }) +
+      // 914 400 + 6 700 000 = 7 614 400 EMU, past the A4 width 7 560 310.
+      box("margin right off", ...margin(6_700_000, 1_000_000)) +
+      // 914 400 + 9 800 000 = 10 714 400 EMU, past the A4 height 10 692 130.
+      box("margin below off", ...margin(1_000_000, 9_800_000)) +
       box("margin far", { from: "margin", offset: 90_000_000 }, { from: "page", offset: 1_000_000 });
-    expect(await published(body)).toEqual(["column far", "margin far"]);
+    // Failure value: the three texts (w:pgMar is never read, a margin anchor is never judged).
+    expect(await published(body)).toEqual([]);
+  });
+
+  it("relative to the margin, partly on the page: published", async () => {
+    // 914 400 + 6 500 000 = 7 414 400 EMU: the 1 000 000-wide box straddles the right edge.
+    expect(await published(box("margin straddles", ...margin(6_500_000, 1_000_000)))).toEqual(["margin straddles"]);
+  });
+
+  it("relative to the margin, with no readable w:pgMar or a negative top margin: not judged, published", async () => {
+    const noMargin = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>';
+    expect(await publishedWith(box("no pgMar", ...margin(90_000_000, 90_000_000)), noMargin)).toEqual(["no pgMar"]);
+    const negativeTop =
+      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="-1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>';
+    const tall = box("negative top", { from: "page", offset: 0 }, { from: "margin", offset: 90_000_000 });
+    expect(await publishedWith(tall, negativeTop)).toEqual(["negative top"]);
+  });
+
+  it("relative to the margin, the origin spans the left and the right margins (mirrored pages): kept unless off for both", async () => {
+    // Left 1440 twips (914 400 EMU), right 5760 (3 657 600). Right edge judged from the smaller origin, left edge from the
+    // larger: 914 400 + 4 000 000 is on the page; 3 657 600 − 2 000 000 + 1 000 000 too. 914 400 + 6 700 000 is off for both.
+    const uneven =
+      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="5760" w:bottom="1440" w:left="1440"/></w:sectPr>';
+    const body =
+      box("mirror right kept", ...margin(4_000_000, 1_000_000)) +
+      box("mirror left kept", ...margin(-2_000_000, 1_000_000)) +
+      box("mirror off", ...margin(6_700_000, 1_000_000));
+    expect(await publishedWith(body, uneven)).toEqual(["mirror right kept", "mirror left kept"]);
+  });
+
+  // M14 leftover (29/11/2026): a VML text box (`w:pict`) positioned absolutely against the page or the margin, by its
+  // `style` (ECMA-376 Part 4, VML `shape` `style`; Microsoft VML reference « Position », « Margin-Left »,
+  // « MSO-Position-Horizontal-Relative »). A4 = 595.3 × 841.9 pt, margins 72 pt.
+  const V = 'xmlns:v="urn:schemas-microsoft-com:vml"';
+  const vml = (text: string, style: string): string =>
+    `<w:p><w:r><w:t>host ${text}</w:t></w:r><w:r><w:pict ${V}><v:shape style="${style}"><v:textbox><w:txbxContent>` +
+    `<w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`;
+  const vmlPage = (x: string, y: string, extra = ""): string =>
+    `position:absolute;margin-left:${x};margin-top:${y};width:100pt;height:50pt;` +
+    `mso-position-horizontal-relative:page;mso-position-vertical-relative:page${extra}`;
+
+  it("a VML text box wholly off the page, against the page or the margin: not published", async () => {
+    const body =
+      vml("vml right off", vmlPage("600pt", "100pt")) +
+      vml("vml below off", vmlPage("100pt", "30cm")) +
+      vml("vml left off", vmlPage("-2in", "100pt")) +
+      vml(
+        "vml margin off",
+        "position:absolute;margin-left:530pt;margin-top:100pt;width:100pt;height:50pt;mso-position-horizontal-relative:margin",
+      );
+    // Failure value: the four texts (a VML box is never judged off the page).
+    expect(await published(body)).toEqual([]);
+  });
+
+  it("a VML text box on the page, partly on it, or whose position is not provable: published", async () => {
+    const body =
+      vml("vml inside", vmlPage("100pt", "100pt")) +
+      vml("vml straddles", vmlPage("550pt", "100pt")) +
+      vml("vml aligned", vmlPage("600pt", "100pt", ";mso-position-horizontal:center")) +
+      vml("vml turned", vmlPage("600pt", "100pt", ";rotation:90")) +
+      vml("vml pixels", vmlPage("900", "100pt")) +
+      vml("vml not absolute", vmlPage("600pt", "100pt").replace("absolute", "relative")) +
+      vml("vml text frame", "position:absolute;margin-left:900pt;margin-top:0;width:100pt;height:50pt");
+    expect(await published(body)).toEqual([
+      "vml inside",
+      "vml straddles",
+      "vml aligned",
+      "vml turned",
+      "vml pixels",
+      "vml not absolute",
+      "vml text frame",
+    ]);
   });
 
   it("a rotated box is kept: its turned outline is not the declared one", async () => {
