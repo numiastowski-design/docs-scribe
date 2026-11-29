@@ -38,3 +38,21 @@ describe("review 29/11, defect 1 — the conditional-formatting work is bounded 
     expect(formats.outcomeOf?.(0, 0, 5)).toEqual({ formatCode: "0.00" });
   });
 });
+
+describe("counter-review 29/11, defect 2 — the blocks count in the work, and an empty sqref holds none", () => {
+  const sheetWith = (blocks: string): ReturnType<typeof parseXml> =>
+    parseXml(`<worksheet xmlns="${MAIN}"><sheetData/>${blocks}</worksheet>`);
+
+  it("100 000 empty conditionalFormatting blocks and one real rule: one block per cell to test", () => {
+    const xml = sheetWith(
+      '<conditionalFormatting sqref=""/>'.repeat(100_000) +
+        '<conditionalFormatting sqref="A1"><cfRule type="cellIs" dxfId="0" priority="1" operator="greaterThan"><formula>0</formula></cfRule></conditionalFormatting>',
+    );
+    if (!xml) throw new Error("fixture does not parse");
+    const formats = conditionalFormatsOf(xml, ["0.00"], 100_000);
+    // Failure value: undefined (the cost per cell is not known, and 100 001 blocks were tested per cell).
+    expect(formats.checksPerCell).toBe(3);
+    expect(formats.outcomeOf?.(0, 0, 5)).toEqual({ formatCode: "0.00" });
+  });
+
+});

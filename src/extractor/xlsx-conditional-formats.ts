@@ -215,6 +215,8 @@ const rulesOf = (sheetXml: XNode, dxfCodes: readonly (string | undefined)[]): Pa
   let overCounts = false;
   let hasFormatRule = false;
   for (const { ranges, rules: formattingRules } of formattingsOf(sheetXml, dxfCodes)) {
+    // A block with no readable range applies to no cell: not kept, not tested (counter-review 29/11/2026).
+    if (ranges.length === 0) continue;
     rangeCount += ranges.length;
     const block = blocks.length;
     blocks.push(ranges);
@@ -252,8 +254,8 @@ export interface ConditionalOutcome {
 const NO_CHANGE: ConditionalOutcome = {};
 const ABSTAINED: ConditionalOutcome = { abstained: true };
 
-/** The checks one sheet's conditional formatting may cost: numeric cells × (ranges + rules), each cell testing every
- *  range once and walking the rules once (starting value to calibrate, 29/11/2026: a real sheet of 100 000 numbers under
+/** The checks one sheet's conditional formatting may cost: numeric cells × (blocks + ranges + rules), each cell
+ *  visiting every block, testing every range once and walking the rules once (starting value to calibrate, 29/11/2026: a real sheet of 100 000 numbers under
  *  50 ranges and rules costs 5 000 000; the review's hostile sheet, 10 000 numbers × 10 999, costs 110 000 000). Past it
  *  no rule is evaluated: every numeric cell keeps its own format and counts as unread. */
 export const MAX_CONDITIONAL_CHECKS = 10_000_000;
@@ -264,6 +266,8 @@ export const MAX_CONDITIONAL_CHECKS = 10_000_000;
  *  number format. */
 export interface ConditionalFormats {
   readonly outcomeOf?: (row: number, col: number, value: number) => ConditionalOutcome;
+  /** What `outcomeOf` tests per cell: the blocks, their ranges and the rules. */
+  readonly checksPerCell?: number;
   readonly overBounds?: true;
 }
 
@@ -275,9 +279,10 @@ export const conditionalFormatsOf = (
 ): ConditionalFormats => {
   const { blocks, rules, rangeCount, overCounts, hasFormatRule } = rulesOf(sheetXml, dxfCodes);
   if (!hasFormatRule) return {};
-  if (overCounts || numericCellCount * (rangeCount + rules.length) > MAX_CONDITIONAL_CHECKS)
-    return { overBounds: true };
+  const checksPerCell = blocks.length + rangeCount + rules.length;
+  if (overCounts || numericCellCount * checksPerCell > MAX_CONDITIONAL_CHECKS) return { overBounds: true };
   return {
+    checksPerCell,
     outcomeOf: (row, col, value) => {
       const covered = blocks.map((ranges) => inRanges(ranges, row, col));
       const covering = rules.filter((rule) => covered[rule.block]);
