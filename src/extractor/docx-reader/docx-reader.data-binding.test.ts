@@ -203,3 +203,25 @@ describe("counter-review 29/11, defect 3 — past the cap, the page and the read
     expect(onPage).toEqual(["cachetwo", "cachethree"]);
   });
 });
+
+describe("counter-review 29/11 (2), test gap — the nodes walked are charged: the decision shows it", () => {
+  it("five mappings over a value of one character and 240 000 empty elements: the fifth keeps its cache", async () => {
+    const caches = ["cacheone", "cachetwo", "cachethree", "cachefour", "cachefive"];
+    const control = (i: number, cache: string): string =>
+      "<w:p><w:sdt><w:sdtPr>" +
+      `<w:dataBinding w:prefixMappings="xmlns:ns0='urn:example:cover' xmlns:k${i}='u'" w:xpath="/ns0:props/ns0:title" w:storeItemID="${ITEM_ID}"/><w:text/>` +
+      `</w:sdtPr><w:sdtContent><w:r><w:t>${cache}</w:t></w:r></w:sdtContent></w:sdt></w:p>`;
+    const zip = await JSZip.loadAsync(await docxOf(caches.map((cache, i) => control(i, cache)).join("")));
+    // 960 KB, under MAX_CUSTOM_XML_BYTES.
+    zip.file(
+      "customXml/item1.xml",
+      `<cp:props xmlns:cp="urn:example:cover"><cp:title>${"<b/>".repeat(240_000)}x</cp:title></cp:props>`,
+    );
+    const bytes = await zip.generateAsync({ type: "uint8array" });
+    const page = await pageText(bytes);
+    // Each mapping walks about 240 000 nodes: four fit MAX_BOUND_CHARS, the fifth does not. Failure value (no walk
+    // charged): the five controls bound, no cache shown.
+    expect(caches.filter((cache) => page.includes(cache))).toEqual(["cachefive"]);
+    expect((await expectedWords(bytes)).filter((word) => word.startsWith("cache"))).toEqual(["cachefive"]);
+  });
+});
