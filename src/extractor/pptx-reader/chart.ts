@@ -25,7 +25,7 @@
 import { type ReaderLimits } from "doc-ir";
 import { MAX_CHART_CELLS, MAX_CHART_LEVELS, MAX_CHART_POINTS, MAX_CHART_SERIES } from "doc-ir/internal";
 import type { ChartDrawing, ImageRef, IRBlock, TableData } from "doc-ir";
-import type { ChartAxis, ChartDrawingType } from "doc-ir/internal";
+import type { ChartAxis, ChartDrawingKind } from "doc-ir/internal";
 import { readUnlessDamaged, type OpcPackage } from "../ooxml/package";
 import {
   attributeOf,
@@ -45,7 +45,7 @@ export interface PptxChart {
   title?: string;
   /** The titles of the axes the chart shows (not the deleted ones) that the table's top-left cell does not carry, in document order. */
   axisTitles?: { axis: ChartAxis; text: string }[];
-  /** What the chart macro needs to DRAW this chart (type and numbers), when a Forge component draws it faithfully; absent otherwise. */
+  /** The kind and numbers of this chart, when its one plot group is a kind a `ChartDrawing` states (ECMA-376 Part 1 §21.2); absent otherwise. */
   drawing?: ChartDrawing;
   /** The chart part's own rendering, when its relationships name an image
    *  inside the package. */
@@ -410,18 +410,19 @@ const BAR_GROUPS: ReadonlySet<string> = new Set(["c:barChart", "c:bar3DChart"]);
 const LINE_GROUPS: ReadonlySet<string> = new Set(["c:lineChart", "c:line3DChart"]);
 const PIE_GROUPS: ReadonlySet<string> = new Set(["c:pieChart", "c:pie3DChart"]);
 
-const barType = (group: XNode, grouping: string | undefined): ChartDrawingType | undefined => {
+/** A bar group's kind. `c:barDir` absent is `col` (§21.2.2.17); `c:grouping` absent is `clustered` (§21.2.2.76), and `standard`
+ *  draws its bars side by side as `clustered` does: both fold to `clustered`. */
+const barKind = (group: XNode, grouping: string | undefined): ChartDrawingKind | undefined => {
   if (grouping === "percentStacked") return undefined;
-  const stacked = grouping === "stacked";
-  if (attributeOf(findChild(group, "c:barDir") ?? {}, "val") === "bar") return stacked ? "hStackBar" : "hBar";
-  return stacked ? "stackBar" : "bar";
+  const barDirection = attributeOf(findChild(group, "c:barDir") ?? {}, "val") === "bar" ? "bar" : "col";
+  return { plot: "bar", barDirection, grouping: grouping === "stacked" ? "stacked" : "clustered" };
 };
 
-/** The component a chart is drawn with, from its ONE plot group: `c:barChart` / `c:bar3DChart` by `c:barDir`
- *  (ECMA-376 Part 1 §21.2.2.17) and `c:grouping` (§21.2.2.76: `stacked` stacks, `percentStacked` has no component), `c:lineChart` / `c:line3DChart` when
+/** The kind of a chart, from its ONE plot group: `c:barChart` / `c:bar3DChart` by `c:barDir`
+ *  (ECMA-376 Part 1 §21.2.2.17) and `c:grouping` (§21.2.2.76: `stacked` stacks, `percentStacked` has no kind here), `c:lineChart` / `c:line3DChart` when
  *  `standard`, `c:pieChart` / `c:pie3DChart` (not `c:ofPieChart`: a pie of pie is not a pie), `c:doughnutChart`. 3D groups are drawn flat (a stated limit). Several groups (a combined chart), or any other group (scatter,
  *  bubble, area, radar, stock, surface): `undefined`, the table stands alone. */
-const drawingTypeOf = (root: XNode): ChartDrawingType | undefined => {
+const drawingKindOf = (root: XNode): ChartDrawingKind | undefined => {
   const groups = childNodesOf(findChild(findChild(root, "c:chart") ?? {}, "c:plotArea") ?? {}).filter((child) =>
     /^c:\w+Chart$/.test(qualifiedNameOf(child) ?? ""),
   );
@@ -429,10 +430,11 @@ const drawingTypeOf = (root: XNode): ChartDrawingType | undefined => {
   const group = groups[0]!;
   const tag = qualifiedNameOf(group) ?? "";
   const grouping = attributeOf(findChild(group, "c:grouping") ?? {}, "val");
-  if (BAR_GROUPS.has(tag)) return barType(group, grouping);
-  if (LINE_GROUPS.has(tag)) return grouping === undefined || grouping === "standard" ? "line" : undefined;
-  if (PIE_GROUPS.has(tag)) return "pie";
-  return tag === "c:doughnutChart" ? "donut" : undefined;
+  if (BAR_GROUPS.has(tag)) return barKind(group, grouping);
+  if (LINE_GROUPS.has(tag))
+    return grouping === undefined || grouping === "standard" ? { plot: "line", grouping: "standard" } : undefined;
+  if (PIE_GROUPS.has(tag)) return { plot: "pie" };
+  return tag === "c:doughnutChart" ? { plot: "doughnut" } : undefined;
 };
 
 /** The `c:val` values of a series that is not a scatter or bubble one, as the chart displays them: from its cache, or from the sheet. `undefined`: a point at or
@@ -486,18 +488,18 @@ const sameValues = (left: readonly string[], right: readonly string[]): boolean 
 const isBlank = (values: readonly string[]): boolean => values.every((value) => value === "");
 
 /** The drawing of a chart whose rows are the indices `kept` of its columns: one category column, series of categories only (no scatter column),
- *  and ONE series for a pie or a donut. `undefined`: the table stands alone. */
+ *  and ONE series for a pie or a doughnut. `undefined`: the table stands alone. */
 const drawingOf = (
-  type: ChartDrawingType | undefined,
+  kind: ChartDrawingKind | undefined,
   labelColumnCount: number,
   columns: readonly TableColumn[],
   kept: readonly number[],
 ): ChartDrawing | undefined => {
-  if (type === undefined || labelColumnCount !== 1 || columns.length === 0) return undefined;
-  if ((type === "pie" || type === "donut") && columns.length !== 1) return undefined;
+  if (kind === undefined || labelColumnCount !== 1 || columns.length === 0) return undefined;
+  if ((kind.plot === "pie" || kind.plot === "doughnut") && columns.length !== 1) return undefined;
   const seriesNumbers = columns.map((column) => column.numbers);
   if (seriesNumbers.some((numbers) => numbers === undefined)) return undefined;
-  return { type, values: seriesNumbers.map((numbers) => kept.map((index) => numbers![index] ?? null)) };
+  return { ...kind, values: seriesNumbers.map((numbers) => kept.map((index) => numbers![index] ?? null)) };
 };
 
 /** Whether the category axis runs from its last category to its first: the `c:orientation` of the `c:scaling` of the plot area's first
@@ -508,9 +510,9 @@ const categoryAxisReversed = (root: XNode): boolean => {
   return attributeOf(findChild(findChild(axis ?? {}, "c:scaling") ?? {}, "c:orientation") ?? {}, "val") === "maxMin";
 };
 
-/** The drawing with the direction of its category axis. A pie and a donut have no axis: never reversed. */
+/** The drawing with the direction of its category axis. A pie and a doughnut have no axis: never reversed. */
 const withCategoryDirection = (drawing: ChartDrawing | undefined, root: XNode): ChartDrawing | undefined => {
-  if (drawing === undefined || drawing.type === "pie" || drawing.type === "donut" || !categoryAxisReversed(root))
+  if (drawing === undefined || drawing.plot === "pie" || drawing.plot === "doughnut" || !categoryAxisReversed(root))
     return drawing;
   return { ...drawing, categoriesReversed: true };
 };
@@ -652,7 +654,7 @@ const finishedTable = (
   if (occupied.size * (labelColumns.length + columns.length) > bounds.cells) return "withheld";
   const { rows, keptIndices } = occupiedRows(occupied, labelColumns, columns);
   const drawing = withCategoryDirection(
-    drawingOf(drawingTypeOf(root), labelColumns.length, columns, keptIndices),
+    drawingOf(drawingKindOf(root), labelColumns.length, columns, keptIndices),
     root,
   );
   return {

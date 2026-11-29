@@ -6,6 +6,36 @@ All notable changes to `docs-scribe` are written here. The format follows
 version may break the published surface, and a patch never does. Dates are the publication dates on
 the npm registry (UTC).
 
+## [0.9.0] - 2026-11-29
+
+Moves to `doc-ir` 0.4.0 (a dependency at exactly `0.4.0`): the types the readers hand back state facts of the document,
+in the words of the norms the formats follow. Every change below breaks the published surface; no deprecated alias is
+kept.
+
+### Changed (breaking)
+
+- Chart drawing (`ChartDrawing`, re-exported): `type` → `plot`, `barDirection`, `grouping`, in the words of ECMA-376
+  Part 1 §21.2. `"bar"` → `{ plot: "bar", barDirection: "col", grouping: "clustered" }`, `"stackBar"` →
+  `{ plot: "bar", barDirection: "col", grouping: "stacked" }`, `"hBar"` →
+  `{ plot: "bar", barDirection: "bar", grouping: "clustered" }`, `"hStackBar"` →
+  `{ plot: "bar", barDirection: "bar", grouping: "stacked" }`, `"line"` → `{ plot: "line", grouping: "standard" }`,
+  `"pie"` → `{ plot: "pie" }`, `"donut"` → `{ plot: "doughnut" }`. A bar group whose `c:grouping` is absent or
+  `standard` is read as `clustered`. `ChartDrawing` is an intersection type, no longer an interface.
+- `PageLanguage` (re-exported): `"fr" | "en"` → `string`, a BCP 47 language tag. The readers fold it by its primary
+  subtag, case ignored: French for `fr` (`fr-FR`, `fr-CA`…), English for any other language. `"fr"` and `"en"` give the
+  same output as before.
+- `VisionPort` → `PageTextReader`, `VisionResult` → `PageText` (re-exported from `docs-scribe/light`).
+- Links: a link target the file writes as `drive:<id>` is an ordinary href, passed through as the file writes it; it
+  used to be dropped (text, no link). Only the anchor form the library mints (`#<name>`) is still refused from a file.
+  A consumer that rewrites hrefs into a `drive:` form guards that form itself.
+
+### Removed (breaking)
+
+- The `layout` field of a Word `columns` block (`two_equal`, `two_left_sidebar`, `two_right_sidebar`, `three_equal`,
+  `three_with_sidebars`): the cells hold the facts a layout needs (their number, a cell holding only a picture), and a
+  consumer deduces its layout from them. Which tables become `columns` is unchanged.
+- `ImageRef.payloadRef` (re-exported `ImageRef`): written by no reader.
+
 ## [0.8.0] - 2026-11-29
 
 ### Added
@@ -181,6 +211,7 @@ release.
 
 [Unreleased]: https://github.com/numiastowski-design/docs-scribe
 
+[0.9.0]: https://www.npmjs.com/package/docs-scribe/v/0.9.0
 [0.8.0]: https://www.npmjs.com/package/docs-scribe/v/0.8.0
 [0.7.1]: https://www.npmjs.com/package/docs-scribe/v/0.7.1
 [0.7.0]: https://www.npmjs.com/package/docs-scribe/v/0.7.0

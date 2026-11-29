@@ -12,10 +12,14 @@ describe("externalLinkTarget — only an External relationship's own target may 
     expect(externalLinkTarget(undefined)).toBeUndefined();
   });
 
-  it("never takes one of our internal forms from a file, whatever its case", () => {
-    expect(externalLinkTarget({ external: true, target: "drive:abc" })).toBeUndefined();
-    expect(externalLinkTarget({ external: true, target: "DRIVE:abc" })).toBeUndefined();
+  it("never takes the anchor form the library mints (`#<name>`) from a file", () => {
     expect(externalLinkTarget({ external: true, target: "#anchor" })).toBeUndefined();
+  });
+
+  // doc-ir 0.4.0 reserves only `#`: a `drive:` target the file writes is an ordinary href, a consumer that uses that form guards it.
+  it("passes a `drive:` target the file writes as it is, whatever its case", () => {
+    expect(externalLinkTarget({ external: true, target: "drive:abc" })).toBe("drive:abc");
+    expect(externalLinkTarget({ external: true, target: "DRIVE:abc" })).toBe("DRIVE:abc");
   });
 
   it("leaves the scheme to the renderer: a target of another scheme passes here", () => {

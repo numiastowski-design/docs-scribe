@@ -36,50 +36,48 @@ describe("the constant and the tokenizer it counts with", () => {
 });
 
 describe("a prose table becomes columns", () => {
-  it("1 row x 2 cells of prose: `columns` two_equal, each cell's blocks unchanged and in order", () => {
+  it("1 row x 2 cells of prose: `columns`, each cell's blocks unchanged and in order, and no layout named", () => {
     const left: IRBlock[] = [{ kind: "heading", level: 2, inlines: [{ text: "Titre de gauche" }] }, p(words(12, "g"))];
     const right: IRBlock[] = [p(words(11, "d")), { kind: "list", ordered: false, items: [[p("un"), p("deux")]] }];
     // Failure value: the same `table`.
     expect(only(layoutTablesToColumns([oneRow({ blocks: left }, { blocks: right })]))).toEqual({
       kind: "columns",
-      layout: "two_equal",
       cells: [left, right],
     });
   });
 
-  it("1 row x 3 cells of prose: three_equal", () => {
+  it("1 row x 3 cells of prose: three columns", () => {
     const out = only(layoutTablesToColumns([oneRow(prose(10, "a"), prose(20, "b"), prose(30, "c"))]));
-    expect(out).toMatchObject({ kind: "columns", layout: "three_equal" });
-    expect((out as Extract<IRBlock, { kind: "columns" }>).cells).toHaveLength(3);
+    expect(out).toEqual({ kind: "columns", cells: [[p(words(10, "a"))], [p(words(20, "b"))], [p(words(30, "c"))]] });
   });
 
-  it("image | prose: two_left_sidebar (the picture cell keeps its blocks)", () => {
+  // The layout is the consumer's to deduce: a cell holding only a picture is in `cells`, no field names a layout.
+  it("image | prose: columns, the picture cell keeping its blocks", () => {
     expect(only(layoutTablesToColumns([oneRow(picture("x"), prose(15))]))).toEqual({
       kind: "columns",
-      layout: "two_left_sidebar",
       cells: [[img("x")], [p(words(15))]],
     });
   });
 
-  it("prose | image: two_right_sidebar", () => {
-    expect(only(layoutTablesToColumns([oneRow(prose(15), picture("y"))]))).toMatchObject({
+  it("prose | image: columns", () => {
+    expect(only(layoutTablesToColumns([oneRow(prose(15), picture("y"))]))).toEqual({
       kind: "columns",
-      layout: "two_right_sidebar",
+      cells: [[p(words(15))], [img("y")]],
     });
   });
 
-  it("image | prose | image: three_with_sidebars", () => {
-    expect(only(layoutTablesToColumns([oneRow(picture("l"), prose(15), picture("r"))]))).toMatchObject({
+  it("image | prose | image: columns", () => {
+    expect(only(layoutTablesToColumns([oneRow(picture("l"), prose(15), picture("r"))]))).toEqual({
       kind: "columns",
-      layout: "three_with_sidebars",
+      cells: [[img("l")], [p(words(15))], [img("r")]],
     });
   });
 
   it("a picture cell may hold several pictures (052: prose | two pictures)", () => {
     const two: Cell = { blocks: [img("1"), img("2")] };
-    expect(only(layoutTablesToColumns([oneRow(prose(59), two)]))).toMatchObject({
+    expect(only(layoutTablesToColumns([oneRow(prose(59), two)]))).toEqual({
       kind: "columns",
-      layout: "two_right_sidebar",
+      cells: [[p(words(59))], [img("1"), img("2")]],
     });
   });
 
@@ -175,7 +173,6 @@ describe("other languages (the tokenizer decides)", () => {
   it("German prose | French prose: columns", () => {
     expect(only(layoutTablesToColumns([oneRow({ blocks: [p(de)] }, { blocks: [p(fr)] })]))).toMatchObject({
       kind: "columns",
-      layout: "two_equal",
     });
   });
 
@@ -210,7 +207,7 @@ describe("other languages (the tokenizer decides)", () => {
 describe("columnsBackToTables — after the images are resolved", () => {
   it("🔴 a sidebar whose picture was dropped goes back to its one-row table", () => {
     const text = p(words(40, "t"));
-    const emptied: IRBlock = { kind: "columns", layout: "two_left_sidebar", cells: [[], [text]] };
+    const emptied: IRBlock = { kind: "columns", cells: [[], [text]] };
     // Failure value: the `columns` block, unchanged.
     expect(only(columnsBackToTables([emptied]))).toEqual(oneRow({ blocks: [] }, { blocks: [text] }));
   });
@@ -218,14 +215,14 @@ describe("columnsBackToTables — after the images are resolved", () => {
   it("🔴 three columns that lost one side picture go back to the table, the kept picture in place", () => {
     const text = p(words(40, "t"));
     const kept = img("b");
-    const emptied: IRBlock = { kind: "columns", layout: "three_with_sidebars", cells: [[], [text], [kept]] };
+    const emptied: IRBlock = { kind: "columns", cells: [[], [text], [kept]] };
     expect(only(columnsBackToTables([emptied]))).toEqual(
       oneRow({ blocks: [] }, { blocks: [text] }, { blocks: [kept] }),
     );
   });
 
   it("columns whose cells still qualify come back as the same object", () => {
-    const whole: IRBlock = { kind: "columns", layout: "two_left_sidebar", cells: [[img()], [p(words(40))]] };
+    const whole: IRBlock = { kind: "columns", cells: [[img()], [p(words(40))]] };
     expect(columnsBackToTables([whole])[0]).toBe(whole);
   });
 });

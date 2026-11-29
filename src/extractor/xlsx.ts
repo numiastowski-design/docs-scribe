@@ -15,6 +15,7 @@
 import { cutNoticeName, type ReaderLimits } from "doc-ir";
 import { NO_CAP, unpublishedPartNotices } from "doc-ir/internal";
 import type { DocumentNotice, PageLanguage } from "doc-ir";
+import { labelLanguageOf, type LabelLanguage } from "doc-ir/internal";
 import { detectLanguageFromSample } from "doc-ir/internal";
 import { type ImageRef, type Inline, type IRBlock, type IRDoc } from "doc-ir";
 import type { RawImage } from "doc-ir/internal";
@@ -42,8 +43,8 @@ import {
   type SharedStringsAndStyles,
 } from "./xlsx-cells";
 
-/** The word a boolean cell shows in the document's language. */
-const writeBooleanWord = (value: boolean, language: PageLanguage): string => {
+/** The word a boolean cell shows in the document's language, already folded (`labelLanguageOf`). */
+const writeBooleanWord = (value: boolean, language: LabelLanguage): string => {
   if (language === "fr") return value ? "VRAI" : "FAUX";
   return value ? "TRUE" : "FALSE";
 };
@@ -57,7 +58,7 @@ const writeBooleanWord = (value: boolean, language: PageLanguage): string => {
 const writeCellText = (
   cell: WorksheetCell,
   date1904: boolean,
-  language: PageLanguage,
+  language: LabelLanguage,
   onCodeNotOurs?: () => void,
 ): string => {
   const { value, formatCode: format } = cell;
@@ -110,7 +111,7 @@ export interface KeptGrid extends KeptLines {
   codeNotOursCells: number;
 }
 
-export const keptGridOf = (sheet: WorksheetCells, date1904: boolean, language: PageLanguage): KeptGrid => {
+export const keptGridOf = (sheet: WorksheetCells, date1904: boolean, language: LabelLanguage): KeptGrid => {
   // row → column → text: numeric keys, no cell reference string built per lookup.
   const texts = new Map<number, Map<number, string>>();
   const filled: [number, number][] = [];
@@ -162,7 +163,7 @@ export const chartResolverOf = (sheetName: string, sheet: WorksheetCells, grid: 
 
 /** Rows the sheet's `<autoFilter>` hides, below the filter's header row, that hold a cell showing something: left out of the
  *  page, counted so the document says it. A hidden row outside the filter range or without any text is not counted. */
-const filteredRowsOf = (sheet: WorksheetCells, sheetXml: XNode, date1904: boolean, language: PageLanguage): number => {
+const filteredRowsOf = (sheet: WorksheetCells, sheetXml: XNode, date1904: boolean, language: LabelLanguage): number => {
   if (sheet.hiddenRows.size === 0) return 0;
   const range = parseCellRangeReference(attributeOf(findChild(sheetXml, "autoFilter") ?? {}, "ref"));
   if (!range) return 0;
@@ -239,13 +240,14 @@ const addSheetTexts = (sheet: WorksheetCells, sample: LanguageSample): void => {
 
 // Language of the numbers, dates and booleans: a format code naming its language wins (`xlsx-number-format.ts`); else the
 // language OF THE DOCUMENT, detected from a bounded sample of its cell texts (French or English only); else the page
-// language. An omitted `pageLanguage` (direct callers) skips detection and keeps the English default.
+// language, a BCP 47 tag folded by its primary subtag (`labelLanguageOf`). An omitted `pageLanguage` (direct callers) skips
+// detection and keeps the English default.
 // The sample is the text of cells in visible sheets, rows and columns only (« Rien d'invisible »): no hidden sheet, row or column, no
 // unreferenced string. It is taken before the display caps and reads no format code.
 const documentLanguageOf = async (
   pageLanguage: PageLanguage | undefined,
   source: LanguageSource,
-): Promise<PageLanguage> => {
+): Promise<LabelLanguage> => {
   if (pageLanguage === undefined) return "en";
   const { inventory, opcPackage, workbook, limits, readAhead } = source;
   const sample: LanguageSample = { texts: [], chars: 0 };
@@ -274,7 +276,7 @@ const documentLanguageOf = async (
     addSheetTexts(sheet, sample);
   }
   const detected = detectLanguageFromSample(sample.texts.join("\n"));
-  return detected === "fr" || detected === "en" ? detected : pageLanguage;
+  return detected === "fr" || detected === "en" ? detected : labelLanguageOf(pageLanguage);
 };
 
 /** Reads a workbook into its tabs document, its pictures and the notices for the dashboard. */

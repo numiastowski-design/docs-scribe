@@ -52,7 +52,7 @@ const chartsOf = async (
 const TODAYS_CHART: Chart = {
   kind: "chart",
   data: { headers: ["", "", ""], rows: [] },
-  drawing: { type: "hBar", values: [[], []], categoriesReversed: true },
+  drawing: { plot: "bar", barDirection: "bar", grouping: "clustered", values: [[], []], categoriesReversed: true },
   title: "Points scored",
 };
 
@@ -68,7 +68,9 @@ describe("a workbook chart with no cached values is drawn from its sheet", () =>
     ]);
     expect(charts[0]!.data.headers).toEqual(["", "Period 1", "Period 2"]);
     expect(charts[0]!.drawing).toEqual({
-      type: "hBar",
+      plot: "bar",
+      barDirection: "bar",
+      grouping: "clustered",
       values: [
         [24, 36, 12, 38],
         [89, 24, 37, 63],
@@ -92,7 +94,9 @@ describe("a workbook chart with no cached values is drawn from its sheet", () =>
         ["Team 4", "38", "63"],
       ]);
       expect(charts[0]!.drawing).toEqual({
-        type: "hBar",
+        plot: "bar",
+        barDirection: "bar",
+        grouping: "clustered",
         values: [
           [24, 12, 38],
           [89, 37, 63],
@@ -118,7 +122,9 @@ describe("a workbook chart with no cached values is drawn from its sheet", () =>
       ["Team 4", "38", ""],
     ]);
     expect(charts[0]!.drawing).toEqual({
-      type: "hBar",
+      plot: "bar",
+      barDirection: "bar",
+      grouping: "clustered",
       values: [
         [24, 36, 12, 38],
         [null, null, null, null],

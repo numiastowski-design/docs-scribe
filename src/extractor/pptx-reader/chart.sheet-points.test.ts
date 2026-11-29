@@ -68,7 +68,7 @@ describe("a chart with no value in any reference is read from the resolver", () 
           ["East", "30"],
         ],
       },
-      drawing: { type: "bar", values: [[10, 20, 30]] },
+      drawing: { plot: "bar", barDirection: "col", grouping: "clustered", values: [[10, 20, 30]] },
     });
   });
 

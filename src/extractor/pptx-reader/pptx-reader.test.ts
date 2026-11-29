@@ -398,7 +398,7 @@ describe("step 3 — tables and graphic frames", () => {
           ],
         },
         // The macro draws it: the numbers are the displayed ones ("1,840" is 1840).
-        drawing: { type: "bar", values: [[1840, 1955, 2100, 2276]] },
+        drawing: { plot: "bar", barDirection: "col", grouping: "clustered", values: [[1840, 1955, 2100, 2276]] },
       },
     });
     expect(paragraphsOf(three)).toEqual(["Chiffre d'affaires par trimestre (k€)"]);
@@ -1952,8 +1952,8 @@ describe("arbitrage 28/09 — the deck's used pictures stay under the shared 50 
 // (docx-reader.test.ts « review 27/09 night »): every hostile document is
 // built in memory, each fix has its red witness.
 
-describe("review pptx 27/09 finding 1, centralized 28/09 — the reader hands hrefs RAW, except OUR internal forms", () => {
-  it("every external target travels verbatim (the scheme guard lives at renderer/storage.ts); drive: and # from a file stay text", async () => {
+describe("review pptx 27/09 finding 1, centralized 28/09 — the reader hands hrefs RAW, except the anchor form", () => {
+  it("every external target travels verbatim (the scheme guard is the consumer's), drive: included; # from a file stays text", async () => {
     const targets: [string, string][] = [
       ["rIdJ", "javascript:alert(1)"],
       ["rIdD", "data:text/html,x"],
@@ -1976,7 +1976,7 @@ describe("review pptx 27/09 finding 1, centralized 28/09 — the reader hands hr
       limits: PAGE_SIZED_LIMITS,
     });
     // Failure value: the old reader-side filter (no href on the first four),
-    // or an internal form crossed from the file (an href on the last two).
+    // or the anchor form crossed from the file (an href on the last one).
     expect(textShapes(slides[0]!)[0]!.paragraphs.map((p) => p.runs[0])).toEqual([
       { text: "rIdJ", href: "javascript:alert(1)" },
       { text: "rIdD", href: "data:text/html,x" },
@@ -1984,7 +1984,7 @@ describe("review pptx 27/09 finding 1, centralized 28/09 — the reader hands hr
       { text: "rIdR", href: "other.pptx" },
       { text: "rIdH", href: "https://example.org/a" },
       { text: "rIdM", href: "mailto:someone@example.org" },
-      { text: "rIdV" },
+      { text: "rIdV", href: "drive:1234567890" },
       { text: "rIdA" },
     ]);
   });
