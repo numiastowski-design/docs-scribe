@@ -139,11 +139,7 @@ class Scope implements PrefixScope {
   ) {}
 
   get(prefix: string): string | undefined {
-    for (let link: Scope | undefined = this; link; link = link.parent) {
-      const uri = link.own.get(prefix);
-      if (uri !== undefined) return uri;
-    }
-    return undefined;
+    return this.own.get(prefix) ?? this.parent?.get(prefix);
   }
 }
 
