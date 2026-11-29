@@ -163,3 +163,20 @@ describe("M3 (29/11) — the cells whose format a rule we did not evaluate could
     expect(await noticesOf([7], cf)).toEqual([]);
   });
 });
+
+describe("review 29/11, nit (b) — an Excel 2010 conditional format (x14, in extLst) is never evaluated: counted", () => {
+  it("an x14 rule whose own dxf carries a number format: the cell keeps its format, one notice", async () => {
+    const x14 =
+      '<extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">' +
+      '<x14:conditionalFormattings><x14:conditionalFormatting xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">' +
+      '<x14:cfRule type="expression" priority="1" id="{00000000-0000-0000-0000-000000000001}"><xm:f>A1&gt;0</xm:f>' +
+      '<x14:dxf><numFmt numFmtId="300" formatCode="0.000"/></x14:dxf></x14:cfRule><xm:sqref>A1</xm:sqref>' +
+      "</x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>";
+    const { doc, notices } = await extractXlsx(await workbook([7], x14), "en", PAGE_SIZED_LIMITS);
+    expect(JSON.stringify(doc)).toContain('"7.0"');
+    // Failure value: no notice (extLst is never read).
+    expect(notices.filter((n) => n.kind === "conditional-format-unread")).toEqual([
+      { kind: "conditional-format-unread", sheet: "S", count: 1 },
+    ]);
+  });
+});

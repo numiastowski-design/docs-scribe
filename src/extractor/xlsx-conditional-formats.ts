@@ -16,7 +16,15 @@
  *  Called by: `xlsx-cells.ts`. */
 
 import { isXsdTrue } from "../lib/ooxml-bool";
-import { attributeOf, findChild, findChildren, textContentOf, type XNode } from "./ooxml/xml";
+import {
+  attributeOf,
+  childNodesOf,
+  findChild,
+  findChildren,
+  qualifiedNameOf,
+  textContentOf,
+  type XNode,
+} from "./ooxml/xml";
 
 /** A cell range, zero-based and inclusive. */
 interface Range {
@@ -156,20 +164,62 @@ interface ParsedRules {
   readonly hasFormatRule: boolean;
 }
 
+/** The local name of a tag, whatever its prefix (the Excel 2010 namespaces are not ones the canonical tree renames). */
+const localNameOf = (node: XNode): string => {
+  const tag = qualifiedNameOf(node) ?? "";
+  return tag.slice(tag.indexOf(":") + 1);
+};
+const childrenNamed = (node: XNode, localName: string): XNode[] =>
+  childNodesOf(node).filter((kid) => localNameOf(kid) === localName);
+
+/** One `conditionalFormatting` as this reader holds it: its ranges and, per rule, the number format it may set and
+ *  whether this reader may evaluate it. */
+interface Formatting {
+  readonly ranges: readonly Range[];
+  readonly rules: readonly {
+    readonly node: XNode;
+    readonly formatCode: string | undefined;
+    readonly evaluable: boolean;
+  }[];
+}
+
+/** The sheet's `conditionalFormatting` blocks (§18.3.1.18), then the Excel 2010 ones its `extLst` carries
+ *  ([MS-XLSX] 2.6.2 CT_ConditionalFormatting, 2.6.27 CT_CfRule: `xm:sqref`, a rule's own `x14:dxf`). The latter are
+ *  never evaluated: a number format they carry makes the cell unread (review 29/11/2026). */
+const formattingsOf = (sheetXml: XNode, dxfCodes: readonly (string | undefined)[]): Formatting[] => {
+  const main = findChildren(sheetXml, "conditionalFormatting").map((formatting) => ({
+    ranges: rangesOf(attributeOf(formatting, "sqref") ?? ""),
+    rules: findChildren(formatting, "cfRule").map((node) => {
+      const dxfId = attributeOf(node, "dxfId");
+      const formatCode = dxfId !== undefined && /^\d+$/.test(dxfId) ? dxfCodes[Number(dxfId)] : undefined;
+      return { node, formatCode, evaluable: true };
+    }),
+  }));
+  const extended = findChildren(sheetXml, "extLst")
+    .flatMap((extLst) => findChildren(extLst, "ext"))
+    .flatMap((ext) => childrenNamed(ext, "conditionalFormattings"))
+    .flatMap((group) => childrenNamed(group, "conditionalFormatting"))
+    .map((formatting) => ({
+      ranges: childrenNamed(formatting, "sqref").flatMap((sqref) => rangesOf(textContentOf(sqref))),
+      rules: childrenNamed(formatting, "cfRule").map((node) => {
+        const numFmt = childrenNamed(node, "dxf").flatMap((dxf) => childrenNamed(dxf, "numFmt"))[0];
+        return { node, formatCode: numFmt ? attributeOf(numFmt, "formatCode") : undefined, evaluable: false };
+      }),
+    }));
+  return [...main, ...extended];
+};
+
 const rulesOf = (sheetXml: XNode, dxfCodes: readonly (string | undefined)[]): ParsedRules => {
-  const blocks: Range[][] = [];
+  const blocks: (readonly Range[])[] = [];
   const rules: Rule[] = [];
   let rangeCount = 0;
   let overCounts = false;
   let hasFormatRule = false;
-  for (const formatting of findChildren(sheetXml, "conditionalFormatting")) {
-    const ranges = rangesOf(attributeOf(formatting, "sqref") ?? "");
+  for (const { ranges, rules: formattingRules } of formattingsOf(sheetXml, dxfCodes)) {
     rangeCount += ranges.length;
     const block = blocks.length;
     blocks.push(ranges);
-    for (const cfRule of findChildren(formatting, "cfRule")) {
-      const dxfId = attributeOf(cfRule, "dxfId");
-      const formatCode = dxfId !== undefined && /^\d+$/.test(dxfId) ? dxfCodes[Number(dxfId)] : undefined;
+    for (const { node: cfRule, formatCode, evaluable } of formattingRules) {
       if (formatCode !== undefined) hasFormatRule = true;
       if (rules.length >= MAX_CONDITIONAL_RULES || rangeCount > MAX_CONDITIONAL_RANGES) overCounts = true;
       if (overCounts) continue;
@@ -181,7 +231,7 @@ const rulesOf = (sheetXml: XNode, dxfCodes: readonly (string | undefined)[]): Pa
         order: rules.length,
         stopIfTrue: isXsdTrue(attributeOf(cfRule, "stopIfTrue")),
         formatCode,
-        test: hasPriority ? cellIsTest(cfRule) : undefined,
+        test: hasPriority && evaluable ? cellIsTest(cfRule) : undefined,
       });
     }
   }
