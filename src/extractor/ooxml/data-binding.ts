@@ -123,38 +123,58 @@ const stepsOf = (xpath: string, mappings: ReadonlyMap<string, string>): Step[] |
   return steps;
 };
 
-/** The namespaces in scope of an element: `scope` plus its own `xmlns` declarations. */
-const scopeOf = (element: XNode, scope: ReadonlyMap<string, string>): ReadonlyMap<string, string> => {
-  let inner: Map<string, string> | undefined;
-  for (const [name, value] of Object.entries(attributesOf(element))) {
-    if (name !== "xmlns" && !name.startsWith("xmlns:")) continue;
-    inner ??= new Map(scope);
-    inner.set(name === "xmlns" ? "" : name.slice(6), value);
-  }
-  return inner ?? scope;
-};
-
-/** An element's namespace and local name, from its written prefix and the declarations in scope; undefined when the
- *  prefix is bound nowhere in the part (the canonical tree renamed a namespace this reader knows: not data, not ours). */
-const expandedNameOf = (
-  tag: string,
-  scope: ReadonlyMap<string, string>,
-): { namespace: string | undefined; localName: string } | undefined => {
-  const colon = tag.indexOf(":");
-  if (colon < 0) {
-    const uri = scope.get("");
-    return { namespace: uri === undefined || uri === "" ? undefined : uri, localName: tag };
-  }
-  const uri = scope.get(tag.slice(0, colon));
-  return uri === undefined ? undefined : { namespace: uri, localName: tag.slice(colon + 1) };
-};
-
 /** A walk's allowance: the characters and nodes it may still spend; `spent` grows with each node visited and each
  *  character kept. */
 interface Allowance {
   readonly limit: number;
   spent: number;
 }
+
+/** The namespaces in scope, as a chain from an element up to the root: each link holds only the declarations of its
+ *  own element (counter-review 29/11/2026: copying the parent's map per declaring element cost its size every time). */
+interface Scope {
+  readonly own: ReadonlyMap<string, string>;
+  readonly parent: Scope | undefined;
+}
+
+/** The scope inside an element: a new link when it declares namespaces (`xmlns`, `xmlns:p`), else its parent's. Each
+ *  attribute read counts one in the allowance. */
+const scopeOf = (element: XNode, parent: Scope | undefined, allowance: Allowance): Scope | undefined => {
+  let own: Map<string, string> | undefined;
+  for (const [name, value] of Object.entries(attributesOf(element))) {
+    allowance.spent++;
+    if (name !== "xmlns" && !name.startsWith("xmlns:")) continue;
+    own ??= new Map();
+    own.set(name === "xmlns" ? "" : name.slice(6), value);
+  }
+  return own ? { own, parent } : parent;
+};
+
+/** The namespace a prefix is bound to, the nearest declaration up the chain winning; each link visited counts one. */
+const namespaceOf = (prefix: string, scope: Scope | undefined, allowance: Allowance): string | undefined => {
+  for (let link = scope; link; link = link.parent) {
+    allowance.spent++;
+    const uri = link.own.get(prefix);
+    if (uri !== undefined) return uri;
+  }
+  return undefined;
+};
+
+/** An element's namespace and local name, from its written prefix and the declarations in scope; undefined when the
+ *  prefix is bound nowhere in the part (the canonical tree renamed a namespace this reader knows: not data, not ours). */
+const expandedNameOf = (
+  tag: string,
+  scope: Scope | undefined,
+  allowance: Allowance,
+): { namespace: string | undefined; localName: string } | undefined => {
+  const colon = tag.indexOf(":");
+  if (colon < 0) {
+    const uri = namespaceOf("", scope, allowance);
+    return { namespace: uri === undefined || uri === "" ? undefined : uri, localName: tag };
+  }
+  const uri = namespaceOf(tag.slice(0, colon), scope, allowance);
+  return uri === undefined ? undefined : { namespace: uri, localName: tag.slice(colon + 1) };
+};
 
 /** XPath 1.0 §5.2 string value of an element: its descendant text, in order; undefined once the allowance is spent
  *  (each node visited and each character kept count one, the walk stops there). */
@@ -178,16 +198,16 @@ const stringValueOf = (element: XNode, allowance: Allowance): string | undefined
  *  allowance, and the walk stops once it is spent. */
 const selectedElement = (root: XNode, steps: readonly Step[], allowance: Allowance): XNode | undefined => {
   let candidates: XNode[] = [root];
-  let parentScope: ReadonlyMap<string, string> = new Map();
+  let parentScope: Scope | undefined;
   for (const [index, step] of steps.entries()) {
-    const matching: { node: XNode; scope: ReadonlyMap<string, string> }[] = [];
+    const matching: { node: XNode; scope: Scope | undefined }[] = [];
     for (const node of candidates) {
       allowance.spent++;
       if (allowance.spent > allowance.limit) return undefined;
       const tag = qualifiedNameOf(node);
       if (tag === undefined || tag === "#text" || tag.startsWith("?")) continue;
-      const nodeScope = scopeOf(node, parentScope);
-      const name = expandedNameOf(tag, nodeScope);
+      const nodeScope = scopeOf(node, parentScope, allowance);
+      const name = expandedNameOf(tag, nodeScope, allowance);
       if (name && name.localName === step.localName && name.namespace === step.namespace)
         matching.push({ node, scope: nodeScope });
     }

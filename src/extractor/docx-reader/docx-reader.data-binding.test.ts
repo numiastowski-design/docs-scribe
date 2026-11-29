@@ -204,6 +204,29 @@ describe("counter-review 29/11, defect 3 — past the cap, the page and the read
   });
 });
 
+describe("counter-review 29/11 (2), defect 1 — a namespace scope is never copied per element", () => {
+  it("10 levels of 900 declarations over 3 000 declaring candidates: one mapping resolves in well under a second", () => {
+    const declarations = (level: number): string =>
+      Array.from({ length: 900 }, (_, i) => ` xmlns:p${level}x${i}="urn:${level}:${i}"`).join("");
+    let inner = `${'<cp:a xmlns:z="v"/>'.repeat(3_000)}<cp:title>found</cp:title>`;
+    for (let level = 9; level >= 0; level--) inner = `<cp:s${declarations(level)}>${inner}</cp:s>`;
+    const root = parseXml(`<cp:props xmlns:cp="urn:example:cover">${inner}</cp:props>`);
+    if (!root) throw new Error("fixture does not parse");
+    const sdtPr = parseXml(
+      `<w:sdtPr ${W_NS}><w:dataBinding w:prefixMappings="xmlns:ns0='urn:example:cover'" w:xpath="/ns0:props${"/ns0:s".repeat(10)}/ns0:title" w:storeItemID="${ITEM_ID}"/><w:text/></w:sdtPr>`,
+    );
+    if (!sdtPr) throw new Error("fixture does not parse");
+    const started = performance.now();
+    const resolver = createBindingResolver(new Map([["8A1B2C3D-0000-4000-8000-00000000ABCD", root]]), [
+      { "w:body": [{ "w:p": [{ "w:sdt": [sdtPr, { "w:sdtContent": [] }] }] }] },
+    ]);
+    const elapsed = performance.now() - started;
+    expect(resolver(sdtPr)).toBe("found");
+    // Failure value: several seconds (each declaring candidate copied the 9 000-entry scope).
+    expect(elapsed).toBeLessThan(1_000);
+  });
+});
+
 describe("counter-review 29/11 (2), test gap — the nodes walked are charged: the decision shows it", () => {
   it("five mappings over a value of one character and 240 000 empty elements: the fifth keeps its cache", async () => {
     const caches = ["cacheone", "cachetwo", "cachethree", "cachefour", "cachefive"];
