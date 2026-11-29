@@ -304,7 +304,7 @@ export const openPackage = async (
     const partBytes = await readBytes(path);
     if (partBytes === undefined) return undefined;
     // Every XML part of both readers is parsed here, so this is the one place
-    // where the parser's own words are dropped for our message (CLAUDE.md,
+    // where the parser's own words are dropped for our message (project rule,
     // errors composed by us).
     try {
       return parseXml(partBytes);

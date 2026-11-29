@@ -1,4 +1,4 @@
-/** The STRUCTURE counters of the Word second reading (`docs/CONCEPTION-CONTROLE-STRUCTURE.md` section 3.1, 3.4): what the document declares
+/** The STRUCTURE counters of the Word second reading (the design notes): what the document declares
  *  (headings per level, outermost tables, list items), what the page withholds (a table over the caps, with what is inside it), flattens
  *  (headings and items inside a NESTED table, published as text of the outer cell) and adds (a chart's table, a called note's list item).
  *  The walk of `source-reading-docx.ts` calls it at the paragraph, the table, the drawing and the note; this module holds the state between those

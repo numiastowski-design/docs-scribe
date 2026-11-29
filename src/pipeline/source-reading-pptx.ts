@@ -1,15 +1,15 @@
 /** The second, independent reading of a PowerPoint file — or a Google Slides
- *  export, which arrives as the same bytes (`src/readers/dispatch.ts`) — that
+ *  export, which arrives as the same bytes (the consumer's reader dispatch) — that
  *  becomes its conservation source (MIKSUDOC « Spécification technique » T11, lot D): one unit per VISIBLE slide (`p:sld@show` never "0"), its
  *  words read straight off the zip — never through `extractor/pptx` nor
  *  `extractor/pptx-reader/**`, so an extractor bug cannot pass its own check.
- *  Moved here, unchanged in its reading rules, from the app's `conservation/no-word-lost.test.ts`
+ *  Moved here, unchanged in its reading rules, from the consumer's word-conservation tests
  *  (§4 of the conception): that test now imports `readPptxSource` from here
  *  instead of keeping its own copy — one reader, not two.
  *
  *  DECLARED removals (never read as tokens, so never reported missing) are
  *  decided from THIS READING'S OWN facts — never from page wording (since
- *  docs/CONCEPTION-CARTE-ET-REMARQUES.md lot A, 29/09/2026, the page carries
+ *  the design notes, 29/09/2026, the page carries
  *  no remark at all; notices live on the dashboard):
  *   - a slide past `MAX_PRESENTATION_TABS`, by this reading's own count of
  *     VISIBLE slides (mirrors `extractPptx`'s cap on shown slides);
@@ -37,9 +37,9 @@
  *  NOT here: comparing the source against the published page
  *  (`pipeline/declared-format-conservation.ts`, `pipeline/structure-conservation.ts`), the pptx EXTRACTOR itself
  *  (`extractor/pptx.ts`, `extractor/pptx-reader/**`).
- *  Called by: `src/readers/dispatch.ts`, for `pptx` (native decks and Google
+ *  Called by: the consumer's reader dispatch, for `pptx` (native decks and Google
  *  Slides exports alike — same bytes, same reader).
- *  the app's `conservation/no-word-lost.test.ts` imports `readPptxSource`. */
+ *  the consumer's word-conservation tests imports `readPptxSource`. */
 
 import { type ReaderLimits } from "doc-ir";
 import { NO_CAP } from "doc-ir/internal";
@@ -232,7 +232,7 @@ export interface PptxSourceReading {
  * (`hidden` on `p:cNvPr`), the `mc:AlternateContent` branch not rendered, speaker notes, alt text, layouts
  * and masters, a merged-away cell, OLE/other
  * frames (never walked, matching `extractor/pptx.ts`'s markers standing for
- * them instead; a SmartArt frame's words ARE expected, source-reading-smartart.ts). See the app's `conservation/no-word-lost.test.ts` for the fixture-level
+ * them instead; a SmartArt frame's words ARE expected, source-reading-smartart.ts). See the consumer's word-conservation tests for the fixture-level
  * rationale (moved here unchanged, this file's header).
  */
 export const readPptxSource = async (bytes: Uint8Array, limits?: ReaderLimits): Promise<PptxSourceReading> => {

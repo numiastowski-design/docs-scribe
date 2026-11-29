@@ -14,7 +14,7 @@
  *  says so on the dashboard, never on the page.
  *  Also turns that table into an IR block (`chartToIr`).
  *  A chart that carries NO value in any of its references (`c:strRef`, `c:numRef`, `c:multiLvlStrRef`: an address and no
- *  cache) is read from the sheet when the caller gives a `resolver` (only the workbook reader does; docs/CONCEPTION-GRAPHIQUE-SANS-CACHE.md):
+ *  cache) is read from the sheet when the caller gives a `resolver` (only the workbook reader does; the design notes):
  *  the points of every series reference come from `xlsx-chart-reference.ts`, enter the same table, bounds and drawing as cached ones, and a
  *  reference the resolver refuses keeps the file's own cache for the WHOLE chart.
  *  NOT here: the graphic frame that points at the part
@@ -358,7 +358,7 @@ const referencedLevels = (
 };
 
 /** Chosen bias, written: a series NAME cache past the bound only loses the
- *  name (an EMPTY header stands in — A4 of docs/CONCEPTION-CARTE-ET-REMARQUES.md,
+ *  name (an EMPTY header stands in — A4 of the design notes,
  *  29/09/2026: no invented « Series N », the series existed and had
  *  no name) — the table shows one cell of it, nothing is amputated. */
 const seriesName = (

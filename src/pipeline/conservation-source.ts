@@ -5,7 +5,7 @@
  *  numeric/date cells checked by position; each word's cause, and the
  *  missing words grouped by cause; the named read failure. Producers: Word
  *  and Google Doc (lot A), pptx (lot D), xlsx and Google Sheet (lot E).
- *  The `ConservationSource` union that adds the PDF shape lives in the app (`src/readers/conservation-source-union.ts`): a union
+ *  The `ConservationSource` union that adds the PDF shape lives in the publishing app: a union
  *  belongs to none of its members, and naming the PDF shape here sent its declaration out with the package of the
  *  declared formats (found on the built artefact, 09/11/2026).
  *  NOT here: reading any one format into this shape
@@ -14,7 +14,7 @@
  *  comparing it with the published page (`pipeline/declared-format-conservation.ts`,
  *  `pipeline/xlsx-page-cells.ts`).
  *  Called by: each `pipeline/source-reading-*.ts` (produces it),
- *  the app's `src/readers/conservation-source-union.ts` (the union of the three shapes),
+ *  the publishing app (the union of the three shapes),
  *  `pipeline/declared-format-conservation.ts` and `pipeline/xlsx-page-cells.ts`
  *  (consume it). */
 
@@ -37,7 +37,7 @@ interface SourceToken {
  *  transient and UNBOUNDED, carried from
  *  `pipeline/declared-format-conservation.ts#missingWordGroups` /
  *  `pipeline/publish-conservation.ts` to the dev-only log line
- *  (`adapters/conservation-log.ts`, `orchestrator/doc-processor.ts`). What a
+ *  (the consumer's log line, the publishing app). What a
  *  `DocumentConservation` persists is only their counts per cause in
  *  `causeCounts` (`declared-format-conservation.ts#conservationFromMissingWordGroups`),
  *  never a word (owner decision, 09/10/2026). */
@@ -83,7 +83,7 @@ export interface ConservationNumericCell {
  *  A Google Doc reads as `docx` and a Google Slides deck as `pptx` (same exported bytes, same reader). */
 export type StructureFormat = "docx" | "pptx" | "xlsx" | "gsheet";
 
-/** What ONE unit declares for the structure control (`docs/CONCEPTION-CONTROLE-STRUCTURE.md` section 3.4): `declared` by the file, `withheld` and
+/** What ONE unit declares for the structure control (the design notes): `declared` by the file, `withheld` and
  *  `flattened` out of it by decision of the page, `added` to it by the page (a chart's table, a note's items). Expected = declared - withheld -
  *  flattened + added. All zeros for an excluded unit. */
 export interface UnitStructure {
@@ -118,7 +118,7 @@ export const addChartTable = (unit: UnitStructure, shape: ChartShape): void => {
 
 export interface DeclaredFormatConservationSource {
   units: readonly ConservationUnit[];
-  /** Texts the page removes ON PURPOSE and SAYS, via a `core/page-messages.ts`
+  /** Texts the page removes ON PURPOSE and SAYS, via a page message of the publishing app
    *  line (a capped tab, a withheld sheet…) — never a silent tolerance.
    *  Always empty for Word/Google Doc: a single unit is never capped or
    *  withheld. */

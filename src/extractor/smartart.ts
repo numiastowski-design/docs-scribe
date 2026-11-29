@@ -30,7 +30,7 @@
  *  these levels; a model that is not a tree gives every piece level 0, so the
  *  list stays flat and invents no structure.
  *  NOT here: where the words go (`extractor/pptx.ts`, `docx-reader/body.ts`),
- *  nor the list itself (`renderer/storage.ts#renderOutline`).
+ *  nor the list itself (the publishing app's page writer).
  *  Called by: `pptx-reader/index.ts`, `pptx-reader/shapes.ts`, `docx-reader/drawing-objects.ts`. */
 
 import { collapseBlanks } from "doc-ir/internal";

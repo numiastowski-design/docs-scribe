@@ -10,7 +10,7 @@
  *  (`decodeOpaque`, through `extractor/png-decode.ts` and `extractor/jpeg/decode.ts`), and owns the decode memory
  *  guards `MAX_DECODED_MP` and `JPEG_MAX_MEMORY_MB` (guarded JPEG decode: `decodeJpegGuarded`).
  *  NOT here: where the reduction applies (`extractor/image-collector.ts`), the PNG decoder itself
- *  (`extractor/png-decode.ts`), the published width's 744-px cap (`renderer/storage.ts#publishedImageWidthPx`).
+ *  (`extractor/png-decode.ts`), the published width's 744-px cap (the publishing app's page writer).
  *  Called by: `extractor/image-collector.ts` (reduction, size), `extractor/docx-reader/index.ts` and
  *  `extractor/pptx-reader/shapes.ts` (`imagePixelSize`, `isOnePixel`), `extractor/pptx-reader/picture.ts` (`decodeJpegGuarded`, `isTurnedByExif`, `MAX_DECODED_MP`). */
 

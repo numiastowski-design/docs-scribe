@@ -44,8 +44,8 @@
  *  comparing this source against the published page
  *  (`pipeline/declared-format-conservation.ts`), the Sheets extractor itself
  *  (`extractor/google-sheet.ts`), fetching the API response
- *  (`adapters/forge-drive.ts`).
- *  Called by: `src/readers/dispatch.ts`, for `google-sheet`. */
+ *  (the consumer's Drive adapter).
+ *  Called by: the consumer's reader dispatch, for `google-sheet`. */
 
 import { type ReaderLimits } from "doc-ir";
 import { NO_CAP } from "doc-ir/internal";
@@ -195,7 +195,7 @@ const readGsheetSource = (
   limits: ReaderLimits | undefined,
 ): GsheetSourceReading => {
   // Same guard `extractGoogleSheet` applies to the same malformed shape
-  // (`core/errors.ts`'s "un échec est toujours un échec nommé" — here, a
+  // (the publishing app's rule that a failure is always a named failure — here, a
   // named read failure via the caller's try/catch, never a raw TypeError).
   if (!Array.isArray(meta.sheets)) throw new Error("google sheet metadata response has no sheets array");
 

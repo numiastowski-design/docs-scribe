@@ -4,10 +4,10 @@
  *  Decides: storage format is XML (namespaced `ac:`/`ri:` elements, meaningful self-closing tags), not HTML5: an HTML
  *  parser would misparse it. Deliberately narrow: elements, attributes, text, CDATA sections. No DTD, no processing
  *  instructions, no namespace resolution (tag and attribute names are opaque strings, e.g. "ac:image").
- *  NOT here: what a page's XML says (`renderer/storage.ts`), nor the normalisation used for comparison
- *  (`core/canonicalize.ts`).
- *  Called by: `renderer/storage.ts`, `core/canonicalize.ts`, `adapters/forge-confluence-api.ts`,
- *  `adapters/google-auth.ts`. */
+ *  NOT here: what a page's XML says (the publishing app's page writer), nor the normalisation used for comparison
+ *  (the publishing app).
+ *  Called by: the publishing app's page writer, the publishing app, the publishing app's Confluence client,
+ *  the consumer's sign-in adapter. */
 
 export interface XmlElement {
   readonly type: "element";
@@ -138,7 +138,7 @@ const ANY_INVALID_XML_CHAR =
  *
  * NO CLIENT CONTENT IN THE MESSAGE: the character's code and its position,
  * nothing else. The message may be displayed or logged, and carries no client
- * content (CLAUDE.md).
+ * content (project rule).
  */
 export const serializeXmlFragment = (nodes: readonly XmlNode[]): string => {
   const serialized = nodes.map(serializeXml).join("");

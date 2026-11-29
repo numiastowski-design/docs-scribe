@@ -258,7 +258,7 @@ const preloadStory = async (
 };
 
 // A SmartArt's outline: one paragraph per piece of the model, each carrying its level, published as a nested bullet
-// list (`renderer/storage.ts#renderOutline`). No separator any more: the middle dot joined pieces that shared a line,
+// list (the publishing app's page writer). No separator any more: the middle dot joined pieces that shared a line,
 // and an item of a list does not share a line with the next one.
 const outline = (words: readonly string[], levels: readonly number[]): DiagramTextSection => ({
   inlines: words.map((word) => ({ text: word })),

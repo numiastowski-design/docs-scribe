@@ -666,7 +666,7 @@ const walkAlternate = (env: ReadEnv, state: WalkState, element: XNode, { levels,
   state.rank = startRank;
   state.hiddenShapes = startHidden;
   walkElements(env, state, childNodesOf(fallback), levels, group);
-  // Only 1×1 pixels (the documented junk, PLATFORM-STATUS §53): not content.
+  // Only 1×1 pixels (the documented junk, a platform fact observed on the target wiki): not content.
   const added = state.shapes.slice(before);
   const onlyPixels =
     added.length > 0 &&

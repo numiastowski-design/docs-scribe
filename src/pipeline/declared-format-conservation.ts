@@ -11,7 +11,7 @@
  *  (`pipeline/source-reading-*.ts`), locating a cell in the published table
  *  (`pipeline/xlsx-page-cells.ts`), the PDF check and its repairs
  *  (`pipeline/text-conservation.ts`, `pipeline/*-repair.ts`), the dev-only
- *  log line (`adapters/conservation-log.ts`).
+ *  log line (the consumer's log line).
  *  Called by: `pipeline/publish-conservation.ts#conservationOfRender`, for
  *  every non-PDF `ConservationSource`. */
 
@@ -24,7 +24,7 @@ import { walkBlocks } from "doc-ir/internal";
 import { wordsOf } from "../lib/words";
 
 /** How many characters of ONE missing word the development log line keeps
- *  (`adapters/conservation-log.ts`; the record keeps no word since the owner decision of 09/10/2026): a
+ *  (the consumer's log line; the record keeps no word since the owner decision of 09/10/2026): a
  *  « word » is whatever `wordsOf` cuts between spaces, so a base64 blob or a
  *  long URL is one word of any length — unbounded, it would flood the log.
  *  A cut word ends with « … ». A VALUE TO CALIBRATE, set against the two
@@ -201,8 +201,8 @@ const missingNumericTokens = (
 ): MissingToken[] => missingNumericCells.map(({ ref, cause }) => ({ text: ref, cause }));
 
 /** The missing words themselves, grouped by cause, in first-seen order —
- *  read by the dev-only log line (`adapters/conservation-log.ts`,
- *  `orchestrator/doc-processor.ts`), UNBOUNDED, and by
+ *  read by the dev-only log line (the consumer's log line,
+ *  the publishing app), UNBOUNDED, and by
  *  `conservationFromMissingWordGroups` below, which keeps only their counts
  *  per cause (owner decision, 09/10/2026: the record keeps no word) — this
  *  function itself never bounds or persists anything on its own. */

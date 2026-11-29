@@ -15,7 +15,7 @@
  *
  * Decides: what a third party may call to read a document that declares its structure.
  * NOT here: the PDF (`lib/pdf.ts`, published as `pdf-skryba`), the reader-free half (`lib/docs-light.ts`, published as
- * `docs-scribe/light`), nor the dispatch over every format (the app's own, `src/readers/`, for Miksumia Publisher).
+ * `docs-scribe/light`), nor the dispatch over every format (each consumer's own).
  * Called by: nobody in this repository — it is a PUBLISHED door, so its callers are third parties that install
  * the package, and `tools/build-library.ts`, which builds it and holds what it may reach.
  */

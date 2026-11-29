@@ -2,7 +2,7 @@
  *  written without spaces and Latin or digits (below). The conservation check, the published page's reading and the "Fun facts" count
  *  all use it (07/10/2026).
  *  NOT here: what counts as a missing word or its cause (`pipeline/declared-format-conservation.ts`).
- *  Called by: `pipeline/source-reading-docx.ts` (re-exported), `orchestrator/document-facts.ts`. */
+ *  Called by: `pipeline/source-reading-docx.ts` (re-exported), the publishing app. */
 
 /** A letter or digit of Han, Hiragana, Katakana or Hangul (script extensions, so the long-vowel mark stays in its word). The letter/digit
  *  lookahead keeps out punctuation that shares those extensions (the middle dot U+00B7). */
@@ -18,7 +18,7 @@ const WORD = new RegExp(
 );
 
 /** U+200B (zero-width space) is no break, on either side: the renderer writes one before a superscript glued to a word
- *  (`renderer/storage.ts#renderInlines`, PLATFORM-STATUS §81) and the source reading joins the runs (« 4 » + « ème » is « 4ème »);
+ *  (the publishing app's page writer, a platform fact observed on the target wiki) and the source reading joins the runs (« 4 » + « ème » is « 4ème »);
  *  one already in the source text is dropped the same way. A PDF's reading is the other way round (`render-lint.ts#toWords`). */
 export const wordsOf = (text: string): string[] =>
   // eslint-disable-next-line sonarjs/prefer-regexp-exec -- `WORD` has the `g` flag: `match` returns every word, `exec` would return one.

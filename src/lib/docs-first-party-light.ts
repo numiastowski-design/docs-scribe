@@ -8,11 +8,11 @@
  * the PowerPoint reader declares. The app's light functions take this entry, so it stays free of every reader.
  *
  * Decides: which load-free names of the package the app may take without their being public;
- * `src/app-library-surface.test.ts` pins the list and refuses a name nobody takes.
+ * The consumer's `src/readers/library-entries.test.ts` pins the list and refuses a name nobody takes.
  * NOT here: the published doors (`./docs.ts`, `./docs-light.ts`), what loads a reader (`./docs-first-party.ts`), what
  * a browser bundle embeds (`./docs-first-party-browser.ts`), nor any logic — every name is re-exported from the
  * module that owns it.
- * Called by: `src/readers/light.ts`, `src/readers/extractor.ts`; `ACCEPTED_FORMATS_TEXT` by the dashboard's test that
+ * Called by: the publishing app's reader doors; `ACCEPTED_FORMATS_TEXT` by one of its tests, which
  * holds its own sentence equal to this one.
  */
 

@@ -10,7 +10,7 @@
  *  NOT here: which cell carries which code (`xlsx-cells.ts`), the detection of the document language (`xlsx.ts`), nor
  *  where the page language comes from (the connection's `pageLanguage`).
  *  Called by: `extractor/xlsx.ts`, `extractor/pptx-reader/chart.ts`, `pipeline/source-reading-chart.ts`,
- *  `tools/bench/render.ts`. */
+ *  the consumer's measuring tools. */
 
 import { DAY_MS } from "../lib/clock";
 import { isXsdTrue } from "../lib/ooxml-bool";

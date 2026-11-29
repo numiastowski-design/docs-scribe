@@ -6,7 +6,7 @@
  *  `extractor/xlsx-cells.ts` nor `extractor/xlsx-parts.ts` (SheetJS is gone
  *  since 2032fbd; the extractor has its own cell reader), so an extractor
  *  bug cannot pass its own check. Moved here, unchanged in its reading
- *  rules, from the app's `conservation/no-word-lost.test.ts` (§4 of the conception): that
+ *  rules, from the consumer's word-conservation tests (§4 of the conception): that
  *  test now imports `readXlsxSource` from here instead of keeping its own
  *  copy — one reader, not two.
  *
@@ -100,8 +100,8 @@
  *  `readKeptCells`), the merges (`readMergeRanges`), which sheets take a TAB SLOT (`slotOf`, mirroring the page), where each numeric cell
  *  lands on the page (`placeCells`), and the STRUCTURE the control compares — including the cells the single-first-cell rule absorbs, read
  *  from the sheet's own table parts and frozen pane (`readHeaderDeclaration`, `tableHeaderSpans`, `frozenHeaderRow`).
- *  Called by: `src/readers/dispatch.ts`, for `xlsx`.
- *  the app's `conservation/no-word-lost.test.ts` imports `readXlsxSource`. */
+ *  Called by: the consumer's reader dispatch, for `xlsx`.
+ *  the consumer's word-conservation tests imports `readXlsxSource`. */
 
 import { type ReaderLimits } from "doc-ir";
 import { isDate1904Workbook, serialOfIsoDate, writeNumberCell } from "../extractor/xlsx-number-format";
@@ -924,7 +924,7 @@ const addChartTables = async (
  * cells, hidden rows and columns never walked, a chartsheet (no
  * `worksheets/` target) carrying no cell words of its own. See this file's
  * header for the full rule-by-rule rationale (moved here unchanged from
- * the app's `conservation/no-word-lost.test.ts`, plus the cap/withhold facts lot E adds).
+ * the consumer's word-conservation tests, plus the cap/withhold facts lot E adds).
  */
 /** THE SLOTS MIRROR THE PAGE'S (`extractor/xlsx.ts#open`, revue 27/10/2026 tour 6): a relationship of an unrecognised kind,
  *  and a worksheet whose part is GONE, get no tab on the page, so they take no tab slot here either — counting them pushed the

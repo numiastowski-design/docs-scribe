@@ -2,9 +2,9 @@
  *  crosses past a reader (`listedMimeType`: the picture types we name and the six original-file types, anything else neutral).
  *  A LEAF module: it imports nothing.
  *  NOT here: which types are accepted (`extractor/mime.ts`), image sniffing (the readers), nor the name an attachment takes
- *  (`core/attachment.ts`, which reads the two extension tables below).
- *  Called by: `extractor/mime.ts`, `adapters/forge-drive.ts`, `core/title.ts`; `listedMimeType` by `extractor/docx-reader/index.ts`,
- *  `extractor/xlsx.ts` and `adapters/forge-confluence-api.ts`; the two tables by `core/attachment.ts`. */
+ *  (the publishing app, which reads the two extension tables below).
+ *  Called by: `extractor/mime.ts`, the consumer's Drive adapter, the publishing app; `listedMimeType` by `extractor/docx-reader/index.ts`,
+ *  `extractor/xlsx.ts` and the publishing app's Confluence client; the two tables by the publishing app. */
 
 const GOOGLE_APPS_PREFIX = "application/vnd.google-apps.";
 export const GOOGLE_DOC = "application/vnd.google-apps.document";
@@ -19,7 +19,7 @@ export const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presenta
 /** A Google-native file (Doc, Sheet, Slides, folder, shortcut…): it has no file extension. */
 export const isGoogleNative = (mimeType: string): boolean => mimeType.startsWith(GOOGLE_APPS_PREFIX);
 
-/** The extension each picture type is published under (`core/attachment.ts#attachmentFilename`): the keys are the picture types we NAME. */
+/** The extension each picture type is published under (the publishing app): the keys are the picture types we NAME. */
 export const EXT_BY_MIME: Readonly<Record<string, string>> = {
   "image/png": "png",
   "image/jpeg": "jpg",

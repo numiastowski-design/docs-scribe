@@ -1,6 +1,6 @@
 /** THE ONE TABLE OF WHAT WE KNOWINGLY DO NOT RENDER, and what the page gets in its place.
  *  Decides: for each such element, whether its neighbours keep a WORD BOUNDARY, and what the page gets in its place.
- *  NOT here: the notice a reader raises for an omission (`core/fidelity.ts#NOTICE_IS_OMISSION`), the limits of each reader
+ *  NOT here: the notice a reader raises for an omission (the publishing app), the limits of each reader
  *  (its own header), and HOW each one is recognised in its format (the readers).
  *  WHY IT EXISTS: a part we drop on purpose can SOLDER the two words around it, and nothing says so. Measured on
  *  `fixtures/docx-reel/12-normene-maths-tle-pro.docx` (public, issue #60): an equation between « vecteurs » and « et » gave

@@ -1,11 +1,11 @@
 /** A Google Doc's Word export turned into an IR document, through the same reader a .docx file goes through: one
  *  format, one reader (MIKSUDOC « Spécification technique » §5.4). The Word export is taken because it declares text
- *  boxes and equations (docs/PLATFORM-STATUS.md §53); the zipped HTML export it replaced, and its converter, were removed
+ *  boxes and equations (a platform fact observed on the target wiki); the zipped HTML export it replaced, and its converter, were removed
  *  on 24/09/2026. Pure: no I/O beyond the bytes it is given.
  *  Decides: the message a damaged export gets (`UNREADABLE`).
- *  NOT here: fetching the export (`adapters/forge-drive.ts`), nor reading the WordprocessingML
+ *  NOT here: fetching the export (the consumer's Drive adapter), nor reading the WordprocessingML
  *  (`extractor/docx-reader/`).
- *  Called by: `src/readers/dispatch.ts`, through the published door `lib/docs.ts`. */
+ *  Called by: the consumer's reader dispatch, through the published door `lib/docs.ts`. */
 
 import { ReaderError } from "doc-ir";
 import type { PageLabelOverride } from "doc-ir";

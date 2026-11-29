@@ -6,7 +6,7 @@
  *  code. Also exports `LANGUAGE_SAMPLE_CHARS`, the bound on the text sampled for language detection.
  *  NOT here: the display text (`xlsx-number-format.ts`), what gets published (`xlsx.ts`), the tab inventory
  *  (`xlsx-parts.ts`).
- *  Called by: `extractor/xlsx.ts`, `extractor/xlsx-parts.ts` (cell references), `tools/bench/render.ts`. */
+ *  Called by: `extractor/xlsx.ts`, `extractor/xlsx-parts.ts` (cell references), the consumer's measuring tools. */
 
 import { isXsdTrue } from "../lib/ooxml-bool";
 import { externalLinkTarget } from "../lib/external-link-target";

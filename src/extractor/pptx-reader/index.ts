@@ -343,7 +343,7 @@ export interface ReadPptxOptions {
   detailCap?: number;
   /** The caps this reading applies (`lib/reader-limits.ts#ReaderLimits`): slide elements, the media byte allowance,
    *  the chart bounds. Absent: NONE — `NO_CAP`, nothing withheld (the app passes
-   *  `core/document-caps.ts#PRODUCT_READER_LIMITS`). */
+   *  the publishing app). */
   limits?: ReaderLimits | undefined;
 }
 

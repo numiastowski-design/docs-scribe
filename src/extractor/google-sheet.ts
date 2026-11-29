@@ -6,11 +6,11 @@
  *  that hold a value are counted for the dashboard; a chart publishes its title alone; an OBJECT tab carries its chart
  *  lines only. The `DocumentNotice[]` (a withheld sheet, the sheets beyond the tab cap) stay OFF the page: the dashboard
  *  shows them.
- *  NOT here: the HTTP calls (`google-app/src/adapters/forge-drive.ts`), which rows and columns a tab keeps
+ *  NOT here: the HTTP calls (the consumer's Drive adapter), which rows and columns a tab keeps
  *  (`extractor/sheet-grid.ts`, shared with `xlsx.ts`), nor how a workbook becomes pages
- *  (`google-app/src/orchestrator/doc-processor.ts`).
- *  Called by: `src/readers/dispatch.ts` (re-exported by `lib/docs.ts`); its metadata type is also the shape
- *  `google-app/src/ports/drive-content.ts` promises and `pipeline/source-reading-gsheet.ts` reads. */
+ *  (the publishing app).
+ *  Called by: the consumer's reader dispatch (re-exported by `lib/docs.ts`); its metadata type is also the shape
+ *  the publishing app promises and `pipeline/source-reading-gsheet.ts` reads. */
 
 import { ReaderError } from "doc-ir";
 import { type ReaderLimits } from "doc-ir";
@@ -37,10 +37,10 @@ export interface GoogleSheetMeta {
     merges?: { startRowIndex?: number; endRowIndex: number; startColumnIndex?: number; endColumnIndex: number }[];
     rowMetadata?: { hiddenByUser?: boolean; hiddenByFilter?: boolean }[];
     columnMetadata?: { hiddenByUser?: boolean }[];
-    /** Cell links by SOURCE grid position (0-based), one per cell (`google-app/src/adapters/forge-drive.ts`). */
+    /** Cell links by SOURCE grid position (0-based), one per cell (the consumer's Drive adapter). */
     links?: { row: number; col: number; uri: string }[];
     /** Embedded charts. Only a chart's TITLE is published (29/09/2026: no "Chart" word, no source range), so this type
-     *  carries `spec.title` alone and the adapter requests that field alone (`google-app/src/adapters/forge-drive.ts`). */
+     *  carries `spec.title` alone and the adapter requests that field alone (the consumer's Drive adapter). */
     charts?: { spec?: { title?: string } }[];
   }[];
 }

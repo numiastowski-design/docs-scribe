@@ -54,5 +54,4 @@ describe("counter-review 29/11, defect 2 — the blocks count in the work, and a
     expect(formats.checksPerCell).toBe(3);
     expect(formats.outcomeOf?.(0, 0, 5)).toEqual({ formatCode: "0.00" });
   });
-
 });

@@ -10,7 +10,7 @@
  *  NOT here: the OPC inventory and part walks (`xlsx-parts.ts`), the cells (`xlsx-cells.ts`), the format codes
  *  (`xlsx-number-format.ts`), the tab loop and caps (`sheet-workbook.ts`), the chart reader
  *  (`pptx-reader/chart.ts`), the addresses a chart reads from its sheet (`xlsx-chart-reference.ts`), image reduction (`image-collector.ts`).
- *  Called by: `src/readers/dispatch.ts` (re-exported by `lib/docs.ts`), `tools/bench/render.ts`, `tools/ooxml-output-hash.ts`. */
+ *  Called by: the consumer's reader dispatch (re-exported by `lib/docs.ts`), the consumer's measuring tools, the consumer's output-hash tool. */
 
 import { cutNoticeName, type ReaderLimits } from "doc-ir";
 import { NO_CAP, unpublishedPartNotices } from "doc-ir/internal";

@@ -11,14 +11,14 @@
  *  carries no tab at all (A7). What the app itself would once have added TO
  *  a page — an unconverted element, a picture its own drawing leaves out, a
  *  withheld slide, the tab cap — is `PptxExtractResult.notices` instead,
- *  never a paragraph on the page (lot A, docs/CONCEPTION-CARTE-ET-REMARQUES.md,
+ *  never a paragraph on the page (lot A, the design notes,
  *  29/09/2026).
  *  Also orchestrates a Google Slides deck (exported as .pptx by the caller) and folds the notices into the result.
  *  NOT here: reading the file (`extractor/pptx-reader/`), the form of a slide
  *  (`layout/slide-layout.ts`), the drawing (`extractor/slide-svg.ts`), how
- *  the tabs are written (`renderer/storage.ts#renderTabs`), nor how a notice
+ *  the tabs are written (the publishing app's page writer), nor how a notice
  *  is shown (`lib/reader-types.ts#DocumentNotice`, `UnpublishedPartsDialog.tsx`).
- *  Called by: `src/readers/dispatch.ts` — a Google Slides deck too, exported
+ *  Called by: the consumer's reader dispatch — a Google Slides deck too, exported
  *  as .pptx by the caller — and the published door `lib/docs.ts`. */
 
 import { collapseBlanks } from "doc-ir/internal";
@@ -66,7 +66,7 @@ import { spanSingleFirstRows } from "./span-single-first";
 export interface PptxExtractResult {
   doc: IRDoc;
   images: RawImage[];
-  /** Class-1 remarks (docs/CONCEPTION-CARTE-ET-REMARQUES.md lot A,
+  /** Class-1 remarks (the design notes,
    *  29/09/2026): every fact about the page that is never a line ON the page:
    *  dashboard-only. See `lib/reader-types.ts#DocumentNotice`. */
   notices: DocumentNotice[];
@@ -120,7 +120,7 @@ export const buildSlideLayoutInput = (slide: PptxSlide, size: Size): SlideLayout
 // A chart/SmartArt/embedded-object/other frame this app cannot convert, and
 // a picture this app cannot publish, contribute NOTHING to the page: a
 // dashboard-only `DocumentNotice` `unsupported-element` (lot A of
-// docs/CONCEPTION-CARTE-ET-REMARQUES.md, 29/09/2026), pushed in
+// the design notes, 29/09/2026), pushed in
 // `shapeBlocks` and `diagramPieces` below, says which slide and what kind —
 // `shape.graphic` and `shape.notPublished` are already the technical codes
 // the notice carries, so no wording lives here. Likewise a picture a
@@ -160,7 +160,7 @@ const paragraphBlocks = (paragraphs: readonly PptxParagraph[]): IRBlock[] =>
 
 /** An `a:tbl` as an IR table, rows as read. A row whose every cell is
  *  absorbed by the spans above stays empty here: the renderer drops it and
- *  shrinks the rowspans crossing it (`renderer/storage.ts#withoutEmptyRows`). */
+ *  shrinks the rowspans crossing it (the publishing app's page writer). */
 const tableBlock = (table: PptxTable): Extract<IRBlock, { kind: "table" }> => {
   const rows = table.rows.map((row) => ({
     cells: row.cells.map((cell) => ({
@@ -181,7 +181,7 @@ const tableBlock = (table: PptxTable): Extract<IRBlock, { kind: "table" }> => {
 };
 
 /** One element of a slide as blocks. A picture's width is the one it has on
- *  the slide (the page caps it: `renderer/storage.ts#publishedImageWidthPx`);
+ *  the slide (the page caps it: the publishing app's page writer);
  *  it has no alt text, ever (decision (10) of 25/09/2026). */
 const shapeBlocks = (
   shape: PptxShape,
@@ -315,7 +315,7 @@ const oneLine = (paragraphs: readonly PptxParagraph[]): Inline[] =>
  *  `picturesNotDrawn`, never inside this collapsed text (
  *  25/09/2026). A frame we cannot convert contributes nothing here either —
  *  an `unsupported-element` notice instead of its former marker (lot A of
- *  docs/CONCEPTION-CARTE-ET-REMARQUES.md, 29/09/2026). */
+ *  the design notes, 29/09/2026). */
 const diagramPieces = (shape: PptxShape, slideNumber: number, notices: DocumentNotice[]): Inline[][] => {
   switch (shape.kind) {
     case "text":
@@ -613,7 +613,7 @@ const slideBody = (
       // omits keeps its text there; a picture it omits is a dashboard-only
       // `picture-not-drawn` notice (lot A, 29/09/2026), no line on the
       // page. No width on the drawing: see
-      // `renderer/storage.ts#publishedImageWidthPx` and the USA 9 test.
+      // the publishing app's page writer and the USA 9 test.
       // The SmartArts' saved drawings join the slide's shapes: ONE picture. The model words no drawn line shows are `undrawn` for the control.
       const { svg, picturesNotDrawn, smartArtText } = renderSlideSvg(
         withDrawings(slide.shapes),
@@ -650,7 +650,7 @@ const slideBody = (
  *  `cap` are dropped BEFORE layout — they pay no image decoding and no
  *  Google call — and a `tab-cap` `DocumentNotice` names them, a DECIDED,
  *  DECLARED removal like every one the repo allows — dashboard-only (lot A
- *  of docs/CONCEPTION-CARTE-ET-REMARQUES.md, 29/09/2026), no
+ *  of the design notes, 29/09/2026), no
  *  paragraph under the tabs. Pure and exported: the repo forbids any trial
  *  past 12 slides, so the rule is exercised at a small cap and the wired
  *  value asserted on its own. */
@@ -743,7 +743,7 @@ export const extractPptx = async (
       : layoutSlide(buildSlideLayoutInput(slide, size)),
   );
   const googleImages = await googleDiagramImages({ ...deck, slides: shown }, layouts, googleSlides);
-  // A7 of docs/CONCEPTION-CARTE-ET-REMARQUES.md (29/09/2026): a
+  // A7 of the design notes (29/09/2026): a
   // slide over the element cap carries NO TAB AT ALL — the other slides
   // keep their real numbers (`slide.number`, never a re-rank), the dashboard
   // says why (`slide-withheld` notice). A plain loop, not `shown.map`: a

@@ -8,7 +8,7 @@
  *  alt text is not published (25/09/2026; rule « nothing invisible »,
  *  attribute included: OOXML study M17, decided 29/11/2026).
  *  NOT here: the published width, capped by the file's own pixels and 744 px
- *  (`renderer/storage.ts#publishedImageWidthPx`), the group scale
+ *  (the publishing app's page writer), the group scale
  *  (`chOff`/`chExt`, applied in `pptx-reader/shapes.ts`), decoding a PNG
  *  (`extractor/png-decode.ts`) or encoding one (`extractor/png.ts`).
  *  Called by: `pptx-reader/shapes.ts`; its types by `pptx-reader/index.ts`. */

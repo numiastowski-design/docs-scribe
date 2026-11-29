@@ -116,7 +116,7 @@ export const imageOnlyFallback = (
   const fallback = findChild(alternate, "mc:Fallback");
   if (!fallback || carries(fallback, textTags)) return undefined;
   // A Fallback whose pictures are ALL 1×1 pixels is the documented junk
-  // (PLATFORM-STATUS §53: Google's transparent pixel), not content.
+  // (a platform fact observed on the target wiki: Google's transparent pixel), not content.
   const pictures = fallbackPictureIds(fallback);
   return pictures.length > 0 && pictures.every(isPixel) ? undefined : fallback;
 };

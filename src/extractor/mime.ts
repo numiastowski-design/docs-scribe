@@ -1,9 +1,9 @@
 /** Which MIME types the app accepts, and what an unsupported one is called on
  *  screen — decided before anything is downloaded.
  *  NOT here: reading any of those formats (the readers), nor what
- *  an unsupported document becomes (`orchestrator/out-of-scope.ts`).
- *  Called by: `orchestrator/{diff,document-summaries,exclusion-tree,preview}.ts`
- *  through the app's doors (`src/readers/`). */
+ *  an unsupported document becomes (the publishing app).
+ *  Called by: the publishing app
+ *  through its own reader doors. */
 
 /**
  * MIME whitelist (MIKSUDOC « Spécification technique » §6.1: "Filtrage par liste blanche de MIME dès

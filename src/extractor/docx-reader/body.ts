@@ -229,7 +229,7 @@ export interface ReadContext {
   /** Bookmarks as Confluence anchors, shared by every story of the document. */
   readonly anchors: AnchorState;
   /** The caps this reading applies (`lib/reader-limits.ts#ReaderLimits`); absent: NONE — `NO_CAP`, nothing withheld
-   *  (the app passes `core/document-caps.ts#PRODUCT_READER_LIMITS`; corrected 10/11/2026). */
+   *  (the publishing app passes its product limits; corrected 10/11/2026). */
   readonly limits?: ReaderLimits | undefined;
   /** The document's largest page: a floating drawing wholly outside it is
    *  not displayed, so not published (`objects.ts#isOffPage`). Absent: no
@@ -957,7 +957,7 @@ const numberingOf = (
  * w:jc, on the paragraph or else from its style chain: the alignment the page
  * keeps (24/09/2026). right and end → right, center → center; left, start,
  * both, distribute and the rest → nothing (left is the page's default;
- * justify is not kept by Confluence, docs/PLATFORM-STATUS.md §43).
+ * justify is not kept by Confluence, a platform fact observed on the target wiki).
  * Limit: `end` is read as right, so a right-to-left paragraph (w:bidi), where
  * it would flip, comes out on the wrong side.
  */
@@ -1178,7 +1178,7 @@ const tableRowCells = (
     if (vMerge === "continue" && above && (above.colspan ?? 1) === span) {
       above.rowspan = (above.rowspan ?? 1) + 1;
       // The continuation's content is dropped: Word does not show it (rule « nothing invisible »,
-      // docs/PLATFORM-STATUS.md §67, observed by 09/10/2026), so it is not published either. It is not even read:
+      // a platform fact observed on the target wiki by 09/10/2026), so it is not published either. It is not even read:
       // a note call or a bookmark in it must leave no footnote and no link target behind (nor advance list numbering).
     } else {
       const cell: TableCell = {

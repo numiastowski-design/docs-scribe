@@ -7,7 +7,7 @@
  *  (`source-reading-package.ts`): every part is opened through
  *  `ooxml/package.ts`'s bounded inflate and hardened parser, a
  *  refusal becoming an abstention. Moved here, unchanged, from
- *  the app's `conservation/no-word-lost.test.ts` (§4 of the conception): that test now
+ *  the consumer's word-conservation tests (§4 of the conception): that test now
  *  imports `readSource` and `wordsOf` from here instead of keeping its own
  *  copy — one reader, not two.
  *  A table the page does not publish (over the column or row cap, `lib/table-width-cap.ts#tableExceedsCaps` via
@@ -22,12 +22,12 @@
  *  DECIDES here: what each kind of element contributes to the text and with which cause (one visit per kind, `VISITS`), which
  *  notes are read and in which order (`appendCalledNotes`), and WHERE A WORD ENDS — a drawing the page shows separates the
  *  texts around it (29/10/2026), because Word puts a title, a picture and a paragraph in one `w:p` with nothing between.
- *  Called by: `src/readers/dispatch.ts`, for `docx` and `google-doc` (Drive
+ *  Called by: the consumer's reader dispatch, for `docx` and `google-doc` (Drive
  *  exports a Google Doc to .docx first — same bytes, same reader). Its
  *  tokeniser `wordsOf` (defined in `lib/words.ts`, re-exported here) is the
  *  ONE word rule of every declared format: `pipeline/declared-format-conservation.ts`
  *  and `pipeline/conservation-source.ts#unitOf` import it from `lib/words`.
- *  the app's `conservation/no-word-lost.test.ts` imports the reader and the tokeniser. */
+ *  the consumer's word-conservation tests imports the reader and the tokeniser. */
 
 import type { MissingWordCause } from "doc-ir";
 import type { ReaderLimits } from "doc-ir";
@@ -345,7 +345,7 @@ const readTable = (
       const above = open.get(column);
       if (kind === "continue" && above && above.span === cell.span) {
         // A continuation is no cell of its own: its row folds into the restart cell, as on the page, but its WORDS do not: Word
-        // does not show them (docs/PLATFORM-STATUS.md §67, 09/10/2026), so they neither fill the restart cell nor are expected.
+        // does not show them (a platform fact observed on the target wiki, 09/10/2026), so they neither fill the restart cell nor are expected.
         folded.add(tc);
         above.cell.rowspan++;
         next.set(column, above);
@@ -491,7 +491,7 @@ const hasTocField = (n: N): boolean =>
 
 /** Best-effort: the word-run boundaries used here (no NFKC first) match
  *  `wordsOf`'s NFKC-then-split boundaries for every real FR/EN fixture read
- *  so far (STATUS.md, lot A, 20+ real docx) — Word writes accented Latin
+ *  so far (the project record, lot A, 20+ real docx) — Word writes accented Latin
  *  letters precomposed, never decomposed, so `\p{L}` already covers them
  *  raw. A future fixture that breaks this (a decomposed diacritic split
  *  across two chunks) degrades to the "text" cause on the affected word only
@@ -527,7 +527,7 @@ const causesOf = (chunks: readonly Chunk[]): MissingWordCause[] => {
  * order — `w:del`/`w:moveFrom`/`w:instrText`/`mc:Fallback` and hidden runs
  * excluded, table-of-contents caches and controls skipped, text boxes
  * deferred to the end, called footnotes/endnotes appended. See
- * the app's `conservation/no-word-lost.test.ts` for the full rule-by-rule rationale (moved
+ * the consumer's word-conservation tests for the full rule-by-rule rationale (moved
  * here unchanged, this file's header).
  */
 export const readSource = async (
@@ -553,7 +553,7 @@ export const readNumberedParagraphs = async (bytes: Uint8Array): Promise<string[
  *  Poppler joined to « 3. » (docx-reel 01), for a label word: the shape cannot tell « Art. » from « page. ». The right source is the literal
  *  words of the level's `lvlText` in numbering.xml, not read here.
  *  The page publishes this number, the source reading holds none; the extras check of `no-word-lost.test.ts` and the bench
- *  (`tools/bench/words.ts`) share this rule. */
+ *  (the consumer's measuring tools) share this rule. */
 export const computedNumberOf = (text: string, numberedParagraphs: readonly string[]): string | undefined => {
   // eslint-disable-next-line sonarjs/regex-complexity -- list-label shape (number, roman, letter, separators), anchored at the end of a short label
   const LABEL_END = /(?:^|\s)(?:\p{N}+|[ivxlcdm]+|[IVXLCDM]+|\p{L})(?:[.):-]\p{N}+)*(?:[.):]|\s[-\u2013\u2014])?\s?$/u;
@@ -922,7 +922,7 @@ const visitTable: Visit = (st, c, ctx) => {
   st.tally.leaveTable(table.withheld);
 };
 
-// A vMerge continuation folded into the cell above: its words are not shown (PLATFORM-STATUS §67), so none is expected, and the page does
+// A vMerge continuation folded into the cell above: its words are not shown (a platform fact observed on the target wiki), so none is expected, and the page does
 // not even read it: its note calls register nothing.
 const visitCell: Visit = (st, c, ctx) => {
   if (!st.foldedCells.has(c)) walkFramed(st, c, ctx);
@@ -1095,7 +1095,7 @@ const readWalk = async (
  *  design settled on (MIKSUDOC « Spécification technique » T11),
  *  the same one the published page is read by
  *  (`declared-format-conservation.ts#pageWords`), validated over 20+ real
- *  docx fixtures in the app's `conservation/no-word-lost.test.ts`. */
+ *  docx fixtures in the consumer's word-conservation tests. */
 export { wordsOf };
 
 /**

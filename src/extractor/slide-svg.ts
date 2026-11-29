@@ -114,9 +114,9 @@ export interface SlideSvg {
 
 // One viewBox unit is one point (EMU_PER_PT, imported above).
 
-/** Widest picture on the page, in CSS pixels: the width `renderer/storage.ts`
+/** Widest picture on the page, in CSS pixels: the width the publishing app's page writer
  *  gives every published image. A 960 pt slide is drawn 744 px wide —
- *  the inner width of a native-tab frame, measured 27/09/2026 (`renderer/storage.ts#TABLE_WIDTH_PX`):
+ *  the inner width of a native-tab frame, measured 27/09/2026 (the publishing app's page writer):
  *  at 760 the drawing overflowed its tab by 12-16 px and put a horizontal
  *  scrollbar on the page. */
 const MAX_WIDTH_PX = 744;

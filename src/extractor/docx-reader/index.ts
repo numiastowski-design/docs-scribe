@@ -8,9 +8,9 @@
  *  our SVG per drawing (`swapGoogleDrawings`), the notices (`buildNotices`).
  *  NOT here: the package layer (`ooxml/package.ts`), the walk of a story
  *  (`docx-reader/body.ts`), nor persisting images
- *  (`orchestrator/doc-processor.ts`).
- *  Called by: `extractor/docx.ts`, `extractor/google-doc.ts`, `tools/bench/corpus-quality.ts`; its types by
- *  the app's dispatch (`src/readers/dispatch.ts`). */
+ *  (the publishing app).
+ *  Called by: `extractor/docx.ts`, `extractor/google-doc.ts`, the consumer's measuring tools; its types by
+ *  the app's dispatch (the consumer's reader dispatch). */
 
 import { sha256Hex } from "doc-ir/internal";
 
@@ -86,7 +86,7 @@ export interface DocxReadResult {
   /** Total shapes NOT drawn, across every drawing of the document (D2 of
    *  MIKSUDOC « Spécification fonctionnelle » §9.5, `docx-reader/shapes.ts`), absent
    *  when every drawing draws every shape it declares (or the document has
-   *  none). Display-only, for the dashboard (`orchestrator/doc-processor.ts`
+   *  none). Display-only, for the dashboard (the publishing app
    *  → `SyncedDocument#drawingShapesNotDrawn`) — never on the published
    *  page (29/09/2026). */
   drawingShapesNotDrawn?: number;

@@ -9,7 +9,7 @@
  * Decides: which names of the package a module embedded by the dashboard may take.
  * NOT here: anything else the app takes (`./docs-first-party-light.ts`, `./docs-first-party.ts`), the published doors,
  * nor any logic — every name is re-exported from the module that owns it.
- * Called by: `src/core/clock.ts`.
+ * Called by: the publishing app.
  */
 
 export { DAY_MS, MINUTE_MS } from "./clock";

@@ -12,6 +12,7 @@
     "word-conservation"
   ],
   "license": "MIT",
+  "author": "Miksumia <contact@miksumia.com>",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/numiastowski-design/docs-scribe.git"

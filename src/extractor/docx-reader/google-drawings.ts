@@ -4,7 +4,7 @@
  *  Decides: exactly one match gives Google's PNG in place of our SVG (voie B);
  *  zero, several, or an export that cannot be read leave our SVG. Never a
  *  failure of the document.
- *  NOT here: fetching the export (`adapters/forge-drive.ts`), our own drawing
+ *  NOT here: fetching the export (the consumer's Drive adapter), our own drawing
  *  (`docx-reader/shapes.ts`), nor where the picture lands in the page
  *  (`docx-reader/body.ts`, `docx-reader/index.ts`).
  *  Called by: `docx-reader/body.ts`, `docx-reader/index.ts`. */
