@@ -3,9 +3,10 @@
  *  by cell; a chart, SmartArt, OLE object or other frame named, not read),
  *  every visible `p:pic` (its image, or why it is not published), every
  *  visible `p:cxnSp` (the shapes it links, its arrow heads), groups walked
- *  into and flattened, the shapes an `mc:AlternateContent` offers in its
- *  first `mc:Choice` — its `mc:Fallback` only when that Choice yields
- *  nothing and the Fallback brings real content;
+ *  into and flattened, the shapes of the one `mc:AlternateContent` branch
+ *  PowerPoint renders (`readShapes`: the first `mc:Choice` whose `Requires`
+ *  PowerPoint understands, else the `mc:Fallback`; an image-only Fallback
+ *  only when that Choice yields nothing);
  *  each paragraph's runs as the strings written in the
  *  file (`<a:t>2</a:t>` stays the string "2"), the placeholder (`p:ph`) each
  *  text shape declares, and each shape's id, box on the slide and group;
