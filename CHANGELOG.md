@@ -6,7 +6,7 @@ All notable changes to `docs-scribe` are written here. The format follows
 version may break the published surface, and a patch never does. Dates are the publication dates on
 the npm registry (UTC).
 
-## [0.9.0] - 2026-11-29
+## [0.9.0] - 2026-11-30
 
 Moves to `doc-ir` 0.4.0 (a dependency at exactly `0.4.0`): the types the readers hand back state facts of the document,
 in the words of the norms the formats follow. Every change below breaks the published surface; no deprecated alias is
@@ -24,6 +24,8 @@ kept.
 - `PageLanguage` (re-exported): `"fr" | "en"` → `string`, a BCP 47 language tag. The readers fold it by its primary
   subtag, case ignored: French for `fr` (`fr-FR`, `fr-CA`…), English for any other language. `"fr"` and `"en"` give the
   same output as before.
+- Number formats: a spreadsheet's locale words are folded the same way, so a locale written `fr_FR` or `fr-CA` now
+  reads French; only `fr` did before.
 - `VisionPort` → `PageTextReader`, `VisionResult` → `PageText` (re-exported from `docs-scribe/light`).
 - Links: a link target the file writes as `drive:<id>` is an ordinary href, passed through as the file writes it; it
   used to be dropped (text, no link). Only the anchor form the library mints (`#<name>`) is still refused from a file.
