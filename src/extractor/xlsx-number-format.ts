@@ -13,6 +13,8 @@
  *  `tools/bench/render.ts`. */
 
 import { DAY_MS } from "../lib/clock";
+import { isXsdTrue } from "../lib/ooxml-bool";
+import { attributeOf, findChild, type XNode } from "./ooxml/xml";
 import type { PageLanguage } from "doc-ir";
 
 type Token =
@@ -933,6 +935,14 @@ const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}(?:\.\d+)
  *  61 are one less than the day count from 1899-12-30. `undefined` when the
  *  text is not the date form we read. Here, beside the formatter, so that the page (`xlsx-cells.ts`) and the word-loss
  *  reading (`pipeline/source-reading-xlsx.ts`) turn a `t="d"` cell into the same number (M1, 29/11/2026). */
+/** The workbook's date system (ECMA-376 Part 1 §18.2.28 `workbookPr@date1904`): serials count from 1904-01-01 when
+ *  true. One reading for the page (`xlsx-cells.ts`) and the word-loss reading (`pipeline/source-reading-xlsx.ts`), so a
+ *  date cell gets the same number, and the same decision, on both sides. */
+export const isDate1904Workbook = (workbook: XNode | undefined): boolean => {
+  const workbookPr = workbook ? findChild(workbook, "workbookPr") : undefined;
+  return isXsdTrue(workbookPr ? attributeOf(workbookPr, "date1904") : undefined);
+};
+
 export const serialOfIsoDate = (iso: string, date1904: boolean): number | undefined => {
   const match = ISO_DATE.exec(iso.trim());
   if (!match) return undefined;

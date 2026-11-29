@@ -74,3 +74,46 @@ describe("M1 (29/11) — a number format code we do not write publishes an empty
     expect((source.numericCells ?? []).map((cell) => cell.ref)).toEqual(["S!A3", "S!A4"]);
   });
 });
+
+describe("M1 (29/11) — a 1904-system workbook: the word-loss reading takes the same date system as the page", () => {
+  /** One ISO date cell, 1902-01-01, under `0;[DBNum1]0`: a positive serial in the 1900 system (section 0, written), a
+   *  negative one in the 1904 system (section 1, a code we do not write: empty). */
+  const dated = async (date1904: boolean): Promise<Uint8Array> => {
+    const zip = await JSZip.loadAsync(await workbook());
+    zip.file(
+      "xl/workbook.xml",
+      `${DECL}<workbook xmlns="${MAIN}" xmlns:r="${REL}"><workbookPr date1904="${date1904 ? 1 : 0}"/><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    );
+    zip.file(
+      "xl/styles.xml",
+      `${DECL}<styleSheet xmlns="${MAIN}"><numFmts count="1"><numFmt numFmtId="164" formatCode="0;[DBNum1]0"/></numFmts>` +
+        '<cellXfs count="1"><xf numFmtId="164"/></cellXfs></styleSheet>',
+    );
+    zip.file(
+      "xl/worksheets/sheet1.xml",
+      `${DECL}<worksheet xmlns="${MAIN}"><sheetData><row r="1"><c r="A1" s="0" t="d"><v>1902-01-01</v></c>` +
+        '<c r="B1" t="inlineStr"><is><t>kept</t></is></c></row></sheetData></worksheet>',
+    );
+    return new Uint8Array(await zip.generateAsync({ type: "uint8array" }));
+  };
+  const expectedCells = async (bytes: Uint8Array): Promise<string[]> => {
+    const source = await readXlsxConservationSource(bytes, PAGE_SIZED_LIMITS);
+    if (!isDeclaredFormatSource(source)) throw new Error("expected a declared-format source");
+    return (source.numericCells ?? []).map((cell) => cell.ref);
+  };
+
+  it("1904 system: the page empties the cell and counts it, the reading does not expect it", async () => {
+    const bytes = await dated(true);
+    const { notices } = await extractXlsx(bytes, "en", PAGE_SIZED_LIMITS);
+    expect(notices).toContainEqual({ kind: "number-format-unsupported", sheet: "S", count: 1 });
+    // Failure value: [ 'S!A1' ] (the reading assumed the 1900 system: a positive serial, a written cell).
+    expect(await expectedCells(bytes)).toEqual([]);
+  });
+
+  it("1900 system: the cell is written and expected", async () => {
+    const bytes = await dated(false);
+    const { notices } = await extractXlsx(bytes, "en", PAGE_SIZED_LIMITS);
+    expect(notices.filter((notice) => notice.kind === "number-format-unsupported")).toEqual([]);
+    expect(await expectedCells(bytes)).toEqual(["S!A1"]);
+  });
+});

@@ -13,7 +13,7 @@ import { externalLinkTarget } from "../lib/external-link-target";
 import { ReaderError } from "doc-ir";
 import { type OpcPackage, readOrFlag, findRelationshipOfKind } from "./ooxml/package";
 import { conditionalNumberFormatOf, dxfFormatCodesOf } from "./xlsx-conditional-formats";
-import { serialOfIsoDate } from "./xlsx-number-format";
+import { isDate1904Workbook, serialOfIsoDate } from "./xlsx-number-format";
 import {
   attributeOf,
   findChild,
@@ -303,8 +303,7 @@ export async function readSharedStringsAndStyles(
   workbookXml?: XNode,
 ): Promise<SharedStringsAndStyles> {
   const workbook = workbookXml ?? (await opcPackage.readXml(opcPackage.mainPart));
-  const workbookPr = workbook ? findChild(workbook, "workbookPr") : undefined;
-  const date1904 = isTrueAttribute(workbookPr ? attributeOf(workbookPr, "date1904") : undefined);
+  const date1904 = isDate1904Workbook(workbook);
 
   const mainRelationships = await opcPackage.relationships(opcPackage.mainPart);
   const partOf = (kind: string): string | undefined => findRelationshipOfKind(mainRelationships, kind)?.target;

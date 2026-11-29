@@ -104,7 +104,7 @@
  *  the app's `conservation/no-word-lost.test.ts` imports `readXlsxSource`. */
 
 import { type ReaderLimits } from "doc-ir";
-import { serialOfIsoDate, writeNumberCell } from "../extractor/xlsx-number-format";
+import { isDate1904Workbook, serialOfIsoDate, writeNumberCell } from "../extractor/xlsx-number-format";
 import { NO_CAP } from "doc-ir/internal";
 import {
   addChartTable,
@@ -365,17 +365,16 @@ const codeHides = (code: string | undefined, kind: "positive" | "negative" | "ze
  *  date (always positive here) or a text under an empty 4th section. The
  *  extractor publishes no text for it and drops it from the kept grid, so it
  *  is never expected, nor does it keep its row or column. */
-const hiddenByFormat = (cell: N, styles: XlsxStyles): boolean => {
+const hiddenByFormat = (cell: N, styles: XlsxStyles, date1904: boolean): boolean => {
   const code = formatCodeOf(cell, styles);
   if (code === undefined) return false;
   const t = attrOf(cell, "t");
   if (t === "d") {
     // The same number the page writes (`serialOfIsoDate`) and the same decision as for a number below (M1, 29/11/2026).
-    // Limit: the 1900 date system is assumed (this reading does not read `workbookPr@date1904`); only a date between
-    // 1900 and 1904 under a code whose sections differ could be judged otherwise.
+    // The workbook's date system is the page's (`isDate1904Workbook`, ECMA-376 §18.2.28).
     const v = first(cell, "v");
-    const serial = v === undefined ? undefined : serialOfIsoDate(textOf(v), false);
-    const outcome = serial === undefined ? undefined : writeNumberCell(serial, code, false);
+    const serial = v === undefined ? undefined : serialOfIsoDate(textOf(v), date1904);
+    const outcome = serial === undefined ? undefined : writeNumberCell(serial, code, date1904);
     if (outcome !== undefined && "unwritten" in outcome && outcome.unwritten === "code") return true;
     return codeHides(code, "positive");
   }
@@ -386,7 +385,7 @@ const hiddenByFormat = (cell: N, styles: XlsxStyles): boolean => {
     // M1 (29/11/2026): a code outside what the formatter writes publishes the cell empty, counted on the page
     // (`number-format-unsupported`). Whether the code is ours is the formatter's own answer — the one module this
     // reading shares for numbers (`source-reading-independence.test.ts`), asked for presence, never for text.
-    const outcome = writeNumberCell(value, code, false);
+    const outcome = writeNumberCell(value, code, date1904);
     if ("unwritten" in outcome && outcome.unwritten === "code") return true;
     return codeHides(code, value < 0 ? "negative" : value === 0 ? "zero" : "positive");
   }
@@ -470,6 +469,8 @@ interface WorkbookParts {
   relTargets: ReadonlyMap<string, string>;
   shared: readonly string[];
   styles: XlsxStyles;
+  /** The workbook's date system, read by the page's own function (`isDate1904Workbook`). */
+  date1904: boolean;
 }
 
 const readWorkbookParts = async (xmlOf: XmlOf): Promise<WorkbookParts> => {
@@ -491,7 +492,7 @@ const readWorkbookParts = async (xmlOf: XmlOf): Promise<WorkbookParts> => {
   // ONE styles read for the whole workbook (like `shared` above): a numeric
   // cell's date-or-not classification needs it, never its formatted text.
   const styles = await readStyles(xmlOf);
-  return { workbook, relTargets, shared, styles };
+  return { workbook, relTargets, shared, styles, date1904: isDate1904Workbook(workbook) };
 };
 
 /** A sheet this reading holds no words nor cells of: hidden, past the tab cap, a chartsheet or a worksheet whose part is missing. */
@@ -578,7 +579,7 @@ const readRowCells = (
   row: N,
   rowNum: number,
   hiddenCols: ReadonlySet<number>,
-  parts: Pick<WorkbookParts, "shared" | "styles">,
+  parts: Pick<WorkbookParts, "shared" | "styles" | "date1904">,
 ): void => {
   const rowHidden = attrOf(row, "hidden") === "1" || attrOf(row, "hidden") === "true";
   let previousCol = 0;
@@ -589,7 +590,7 @@ const readRowCells = (
     if (!cellIsFilled(cell, parts.shared)) continue;
     // Shows nothing, so the published table has no cell there and the
     // kept grid drops its line: same as an unfilled cell.
-    if (hiddenByFormat(cell, parts.styles)) continue;
+    if (hiddenByFormat(cell, parts.styles, parts.date1904)) continue;
     // The trim `sheet-grid.ts#keptLinesOf` applies in production: a
     // filled cell in a hidden row OR column keeps NEITHER line — the
     // row is not "kept" just because a hidden column happens to fill
@@ -605,7 +606,7 @@ const readRowCells = (
 const readKeptCells = (
   ws: N,
   hiddenCols: ReadonlySet<number>,
-  parts: Pick<WorkbookParts, "shared" | "styles">,
+  parts: Pick<WorkbookParts, "shared" | "styles" | "date1904">,
 ): KeptCells => {
   const kept: KeptCells = {
     keptRows: new Set(),
