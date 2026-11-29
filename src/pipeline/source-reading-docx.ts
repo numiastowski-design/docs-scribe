@@ -258,6 +258,8 @@ const vmlOffPage = (shape: N, page: Page | undefined): boolean => {
     const size = vmlEmu(style.get(sizeKey));
     const offset = vmlEmu(style.get(offsetKey));
     const align = style.get(`mso-position-${name}`);
+    // A CSS `left`/`top` beside the margin offset: not judged, as on the page.
+    if (style.has(name === "horizontal" ? "left" : "top")) return false;
     if (size === undefined || size < 0 || offset === undefined || (align !== undefined && align !== "absolute"))
       return false;
     const margin = name === "horizontal" ? page.marginX : page.marginY;

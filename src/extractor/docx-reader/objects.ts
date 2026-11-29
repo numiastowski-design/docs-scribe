@@ -536,7 +536,11 @@ const vmlPlaced = (
 ): Span | undefined => {
   const alignment = style.get(`mso-position-${axis}`);
   const offset = vmlLength(style.get(axis === "horizontal" ? "margin-left" : "margin-top"));
-  if ((alignment !== undefined && alignment !== "absolute") || offset === undefined) return undefined;
+  // A CSS `left`/`top` beside the margin offset moves the box too (Microsoft VML reference « Left »): their sum is not
+  // settled here — not judged (review 29/11/2026, bias: published).
+  const cssOffset = style.get(axis === "horizontal" ? "left" : "top");
+  if ((alignment !== undefined && alignment !== "absolute") || offset === undefined || cssOffset !== undefined)
+    return undefined;
   return placedFrom(style.get(`mso-position-${axis}-relative`), offset, margin);
 };
 

@@ -379,10 +379,11 @@ describe("readSource — ruby, drawings and text boxes", () => {
           vml("margin-left:10pt;margin-top:-60pt;mso-position-vertical-relative:page", "vmlaboveoff") +
           vml("margin-left:545pt;margin-top:10pt;mso-position-horizontal-relative:margin", "vmlmarginoff") +
           vml("margin-left:100pt;margin-top:10pt;mso-position-horizontal-relative:page", "vmlon") +
-          vml("margin-left:700pt;margin-top:10pt", "vmltextframe"),
+          vml("margin-left:700pt;margin-top:10pt", "vmltextframe") +
+          vml("left:600pt;margin-left:-500pt;margin-top:10pt;mso-position-horizontal-relative:page", "vmllefttoo"),
       ) + LETTER;
     // Failure value: all five words (a VML box is never judged off the page).
-    expect(await pairs({ body })).toEqual(["vmlon:text-box", "vmltextframe:text-box"]);
+    expect(await pairs({ body })).toEqual(["vmlon:text-box", "vmltextframe:text-box", "vmllefttoo:text-box"]);
   });
 });
 

@@ -1535,6 +1535,8 @@ describe("M14 (02/10) — a drawing anchored entirely off the page is not publis
       vml("vml turned", vmlPage("600pt", "100pt", ";rotation:90")) +
       vml("vml pixels", vmlPage("900", "100pt")) +
       vml("vml not absolute", vmlPage("600pt", "100pt").replace("absolute", "relative")) +
+      // CSS `left` beside `margin-left` (review 29/11, nit d): 600 − 500 = 100 pt, on the page — not judged.
+      vml("vml left too", vmlPage("-500pt", "100pt", ";left:600pt")) +
       vml("vml text frame", "position:absolute;margin-left:900pt;margin-top:0;width:100pt;height:50pt");
     expect(await published(body)).toEqual([
       "vml inside",
@@ -1543,6 +1545,7 @@ describe("M14 (02/10) — a drawing anchored entirely off the page is not publis
       "vml turned",
       "vml pixels",
       "vml not absolute",
+      "vml left too",
       "vml text frame",
     ]);
   });
