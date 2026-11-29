@@ -248,3 +248,36 @@ describe("counter-review 29/11 (2), test gap — the nodes walked are charged: t
     expect((await expectedWords(bytes)).filter((word) => word.startsWith("cache"))).toEqual(["cachefive"]);
   });
 });
+
+describe("third counter-review 29/11, test gaps — attributes read and scope links visited are charged", () => {
+  /** A document of `count` controls, each its own mapping (an unused prefix differs), bound to `part` by `xpath`. */
+  const documentOf = async (count: number, xpath: string, part: string): Promise<Uint8Array> => {
+    const control = (i: number): string =>
+      "<w:p><w:sdt><w:sdtPr>" +
+      `<w:dataBinding w:prefixMappings="xmlns:ns0='urn:example:cover' xmlns:k${i}='u'" w:xpath="${xpath}" w:storeItemID="${ITEM_ID}"/><w:text/>` +
+      `</w:sdtPr><w:sdtContent><w:r><w:t>cache${i}</w:t></w:r></w:sdtContent></w:sdt></w:p>`;
+    const zip = await JSZip.loadAsync(await docxOf(Array.from({ length: count }, (_, i) => control(i)).join("")));
+    zip.file("customXml/item1.xml", part);
+    return zip.generateAsync({ type: "uint8array" });
+  };
+
+  it("20 siblings of 4 000 attributes (MAX_XML_ATTRIBUTES is 4 096) are read by every mapping: past the budget, the last control keeps its cache", async () => {
+    const attributes = Array.from({ length: 4_000 }, (_, i) => ` a${i}=""`).join("");
+    const part = `<cp:props xmlns:cp="urn:example:cover">${`<cp:big${attributes}/>`.repeat(20)}<cp:title>x</cp:title></cp:props>`;
+    const page = await pageText(await documentOf(14, "/ns0:props/ns0:title", part));
+    // About 80 000 per mapping: twelve fit MAX_BOUND_CHARS. Failure value (attributes not charged): the fourteen bound.
+    expect(page.includes("cache0")).toBe(false);
+    expect(page.includes("cache13")).toBe(true);
+  });
+
+  it("15 000 candidates 60 declaring levels down: each lookup walks the chain, the second mapping keeps its cache", async () => {
+    let inner = `${"<cp:a/>".repeat(15_000)}<cp:title>x</cp:title>`;
+    for (let level = 59; level >= 0; level--) inner = `<cp:s xmlns:q${level}="u">${inner}</cp:s>`;
+    const part = `<cp:props xmlns:cp="urn:example:cover">${inner}</cp:props>`;
+    const page = await pageText(await documentOf(2, `/ns0:props${"/ns0:s".repeat(60)}/ns0:title`, part));
+    // About 15 000 × 61 links per mapping: the first fits, the second does not. Failure value (links not charged): both
+    // bound.
+    expect(page.includes("cache0")).toBe(false);
+    expect(page.includes("cache1")).toBe(true);
+  });
+});
