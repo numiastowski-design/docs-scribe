@@ -32,3 +32,45 @@ describe("third counter-review 29/11, defect 1 — parseXml never copies the nam
     expect(JSON.stringify(root)).toContain('"x:k"');
   });
 });
+
+describe("fourth counter-review 29/11 — a prefix lookup costs one step, however deep the declarations", () => {
+  /** A root of 65 declarations, 500 nested elements (each declaring one prefix when `declaring`), then 120 000 leaves. */
+  const nested = (declaring: boolean): string => {
+    const root = Array.from({ length: 65 }, (_, i) => ` xmlns:r${i}="urn:r${i}"`).join("");
+    const open = Array.from({ length: 500 }, (_, i) => (declaring ? `<d xmlns:l${i}="u">` : "<d>")).join("");
+    return `<root${root}>${open}${"<a/>".repeat(120_000)}${"</d>".repeat(500)}</root>`;
+  };
+  const timed = (xml: string): number => {
+    const started = performance.now();
+    parseXml(xml);
+    return performance.now() - started;
+  };
+
+  it("500 declaring levels cost about what 500 plain levels cost (ratio, not a clock bound)", () => {
+    const plainXml = nested(false);
+    const declaringXml = nested(true);
+    timed(plainXml); // warm-up
+    const plain = Math.min(timed(plainXml), timed(plainXml));
+    const declaring = Math.min(timed(declaringXml), timed(declaringXml));
+    // Failure value: about 10× (each lookup walked up to 500 links).
+    expect(declaring / plain).toBeLessThan(3);
+  });
+
+  it('the nearest declaration wins across deep nesting, xmlns="" undeclares the default, siblings stay isolated', () => {
+    const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    const deep = "<e>".repeat(200);
+    const root = parseXml(
+      `<x:root xmlns:x="${A}" xmlns="${W}">${deep}<x:k xmlns:x="${W}"><x:in/></x:k><x:k/><p xmlns=""/><p/>${"</e>".repeat(200)}</x:root>`,
+    );
+    const text = JSON.stringify(root);
+    // The inner x: is WordprocessingML (w:), its sibling and the root keep DrawingML (a:).
+    expect(text).toContain('"w:k"');
+    expect(text).toContain('"w:in"');
+    expect(text).toContain('"a:k"');
+    expect(text).toContain('"a:root"');
+    // xmlns="" leaves the first p in no namespace; its sibling is in the default (w:).
+    expect(text).toContain('{"p":[],');
+    expect(text).toContain('"w:p"');
+  });
+});
