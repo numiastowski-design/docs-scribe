@@ -108,3 +108,27 @@ describe("M5 (29/11) — a content control bound to data shows the bound value",
     }
   });
 });
+
+describe("review 29/11, defect 2 — the bound text of a document is capped in total", () => {
+  /** A document whose custom XML holds one 600 000-character value, bound by three plain-text controls. */
+  const heavy = async (): Promise<Uint8Array> => {
+    const zip = await JSZip.loadAsync(await docxOf(bound("/ns0:props/ns0:title").repeat(3)));
+    zip.file(
+      "customXml/item1.xml",
+      `<?xml version="1.0"?><cp:props xmlns:cp="urn:example:cover"><cp:title>${"a".repeat(600_000)}</cp:title></cp:props>`,
+    );
+    return zip.generateAsync({ type: "uint8array" });
+  };
+
+  it("past MAX_BOUND_CHARS the next controls keep their cache, on the page and in the expected words", async () => {
+    const bytes = await heavy();
+    const lines = (await pageText(bytes)).split(" | ");
+    // Failure value: three bound lines (3 × 600 000 characters, no total cap).
+    expect(lines.map((line) => (line.length > 1000 ? "bound" : line))).toEqual([
+      "bound",
+      "Title: Cached Words",
+      "Title: Cached Words",
+    ]);
+    expect((await expectedWords(bytes)).filter((word) => word === "cached")).toHaveLength(2);
+  });
+});

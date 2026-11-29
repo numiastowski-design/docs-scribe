@@ -46,7 +46,7 @@ import { mapImageRefs } from "./image-refs";
 import { readNumbering } from "./numbering";
 import { isOnePixel } from "../image-reduction";
 import { fallbackPictureRelIds, findLargestPage, type ImageLookup } from "./objects";
-import { loadCustomXmlStore } from "../ooxml/data-binding";
+import { createBindingResolver, loadCustomXmlStore } from "../ooxml/data-binding";
 import {
   createDamagedError,
   type OpcPackage,
@@ -496,8 +496,8 @@ export const readDocx = async (
   const textBoxBlocks = new Set<IRBlock>();
   const page = findLargestPage(body);
   // Read only when a content control is bound to data (M5, 29/11/2026, `ooxml/data-binding.ts`).
-  const customXml = hasMatchingNode(body, (node) => qualifiedNameOf(node) === "w:dataBinding")
-    ? await loadCustomXmlStore(pkg)
+  const boundValueOf = hasMatchingNode(body, (node) => qualifiedNameOf(node) === "w:dataBinding")
+    ? createBindingResolver(await loadCustomXmlStore(pkg))
     : undefined;
   // What the body and the notes are read with alike.
   const shared = {
@@ -505,7 +505,7 @@ export const readDocx = async (
     numbering,
     noteCall,
     page,
-    customXml,
+    boundValueOf,
     anchors,
     drawingImage: drawingStore.register,
     reportShapesNotDrawn,

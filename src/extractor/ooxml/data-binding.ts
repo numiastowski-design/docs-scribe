@@ -149,10 +149,23 @@ const expandedNameOf = (
 };
 
 /** XPath 1.0 §5.2 string value of an element: its descendant text, in order. */
-const stringValueOf = (element: XNode): string =>
-  childNodesOf(element)
-    .map((kid) => (typeof kid["#text"] === "string" ? kid["#text"] : stringValueOf(kid)))
-    .join("");
+/** XPath 1.0 §5.2 string value of an element: its descendant text, in order; undefined once it passes `limit`
+ *  characters (the walk stops there). */
+const stringValueOf = (element: XNode, limit: number): string | undefined => {
+  const pieces: string[] = [];
+  let length = 0;
+  const walk = (node: XNode): boolean => {
+    for (const kid of childNodesOf(node)) {
+      if (typeof kid["#text"] === "string") {
+        length += kid["#text"].length;
+        if (length > limit) return false;
+        pieces.push(kid["#text"]);
+      } else if (!walk(kid)) return false;
+    }
+    return true;
+  };
+  return walk(element) ? pieces.join("") : undefined;
+};
 
 /** The element a simple absolute path selects in a part, or undefined. */
 const selectedElement = (root: XNode, steps: readonly Step[]): XNode | undefined => {
@@ -179,18 +192,40 @@ const selectedElement = (root: XNode, steps: readonly Step[]): XNode | undefined
   return undefined;
 };
 
-/** The text a content control bound to data shows, from its `w:sdtPr`; undefined when the mapping is absent, not a
- *  simple absolute path, or resolves to no element (the caller keeps the cache). */
-export const boundValueOf = (sdtPr: XNode | undefined, store: CustomXmlStore): string | undefined => {
-  const binding = sdtPr ? childNodesOf(sdtPr).find((kid) => qualifiedNameOf(kid) === "w:dataBinding") : undefined;
-  if (!binding || store.size === 0) return undefined;
-  const attributes = attributesOf(binding);
-  const storeItemId = attributes["w:storeItemID"];
-  const xpath = attributes["w:xpath"];
-  if (storeItemId === undefined || xpath === undefined) return undefined;
-  const root = store.get(normalisedId(storeItemId));
-  const steps = stepsOf(xpath.trim(), prefixMappingsOf(attributes["w:prefixMappings"]));
-  const documentElement = documentElementOf(root);
-  const element = documentElement && steps ? selectedElement(documentElement, steps) : undefined;
-  return element ? stringValueOf(element) : undefined;
+/** The bound text one document may publish, all controls together (starting value to calibrate, 29/11/2026: a cover
+ *  page binds a few dozen short values; the review's hostile file bound 50 000 controls to one 1 MiB value, about 50 GB
+ *  of text). Past it, the next controls keep their cache, as for a mapping that does not resolve. Limit: the page and
+ *  the word-loss reading meet the controls in their own orders; past the cap (a hostile document) they may disagree on
+ *  which controls keep their cache — reported as words lost or invented, visible, never silent. */
+export const MAX_BOUND_CHARS = 1_000_000;
+
+/** Resolves the controls of ONE document: `(sdtPr) => text | undefined`, the text a content control bound to data
+ *  shows; undefined when the mapping is absent, not a simple absolute path, resolves to no element, or would pass
+ *  `MAX_BOUND_CHARS` for the document (the caller keeps the cache). A mapping is resolved once per document and its
+ *  value reused (`(item id, path, prefix mappings)`); every use counts toward the cap. */
+export type BindingResolver = (sdtPr: XNode | undefined) => string | undefined;
+
+export const createBindingResolver = (store: CustomXmlStore): BindingResolver => {
+  const resolved = new Map<string, string | undefined>();
+  let used = 0;
+  return (sdtPr) => {
+    const binding = sdtPr ? childNodesOf(sdtPr).find((kid) => qualifiedNameOf(kid) === "w:dataBinding") : undefined;
+    if (!binding || store.size === 0) return undefined;
+    const attributes = attributesOf(binding);
+    const storeItemId = attributes["w:storeItemID"];
+    const xpath = attributes["w:xpath"];
+    if (storeItemId === undefined || xpath === undefined) return undefined;
+    const key = JSON.stringify([normalisedId(storeItemId), xpath, attributes["w:prefixMappings"] ?? ""]);
+    if (!resolved.has(key)) {
+      const root = store.get(normalisedId(storeItemId));
+      const steps = stepsOf(xpath.trim(), prefixMappingsOf(attributes["w:prefixMappings"]));
+      const documentElement = documentElementOf(root);
+      const element = documentElement && steps ? selectedElement(documentElement, steps) : undefined;
+      resolved.set(key, element ? stringValueOf(element, MAX_BOUND_CHARS) : undefined);
+    }
+    const value = resolved.get(key);
+    if (value === undefined || used + value.length > MAX_BOUND_CHARS) return undefined;
+    used += value.length;
+    return value;
+  };
 };

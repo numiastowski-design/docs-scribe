@@ -60,7 +60,7 @@ import {
   type XNode,
 } from "../ooxml/xml";
 import { spanSingleFirstRows } from "../span-single-first";
-import { boundValueOf, type CustomXmlStore } from "../ooxml/data-binding";
+import { type BindingResolver } from "../ooxml/data-binding";
 
 /** One complex field being read: its instruction text (w:instrText) until
  *  `separate`, then its displayed result until `end` — or, for a table of
@@ -236,7 +236,7 @@ export interface ReadContext {
    *  drawing is dropped. */
   readonly page?: PageSize | undefined;
   /** The Custom XML Data parts, for a content control bound to data (`boundContent`). Absent: every control shows its cache. */
-  readonly customXml?: CustomXmlStore | undefined;
+  readonly boundValueOf?: BindingResolver | undefined;
   /** Whether a picture (`r:embed`) of this part is a 1×1 pixel, measured
    *  ahead (`index.ts`): such a Fallback picture is junk, never published. */
   readonly isPixelImage?: ((relId: string) => boolean) | undefined;
@@ -277,8 +277,8 @@ const sdtContent = (sdt: XNode): XNode | undefined => findChild(sdt, "w:sdtConte
  *  value. */
 const boundContent = (sdt: XNode, ctx: ReadContext): XNode | undefined => {
   const sdtPr = findChild(sdt, "w:sdtPr");
-  if (!sdtPr || !findChild(sdtPr, "w:text") || !ctx.customXml) return undefined;
-  const value = boundValueOf(sdtPr, ctx.customXml);
+  if (!sdtPr || !findChild(sdtPr, "w:text") || !ctx.boundValueOf) return undefined;
+  const value = ctx.boundValueOf(sdtPr);
   if (value === undefined || value.length === 0) return undefined;
   const rPr = findChild(sdtPr, "w:rPr");
   const pieces: XNode[] = value
