@@ -724,18 +724,11 @@ const visitContentControl: Visit = (st, c, ctx) => {
 /** Whether a node holds a `w:dataBinding` (the Custom XML Data parts are read only then). */
 const holdsBinding = (n: N): boolean => kidsOf(n).some((c) => tagOf(c) === "w:dataBinding" || holdsBinding(c));
 
-/** The bound value a PLAIN-TEXT control (`w:text`) in a paragraph shows instead of its cache (M5, 29/11/2026): the
- *  standard's rule (ECMA-376 Part 1 §17.5.2.6), resolved by the same function as the page's
- *  (`extractor/ooxml/data-binding.ts`); a non-empty value only. Undefined for any other control, a control holding
- *  paragraphs or a table, or a mapping that does not resolve: the cache is read. */
-const boundTextOf = (sdt: N, boundValueOf: BindingResolver | undefined): string | undefined => {
-  const sdtPr = first(sdt, "w:sdtPr");
-  const content = first(sdt, "w:sdtContent");
-  if (!sdtPr || !first(sdtPr, "w:text") || !boundValueOf) return undefined;
-  if (content && kidsOf(content).some((k) => ["w:p", "w:tbl", "w:tr", "w:tc"].includes(tagOf(k)))) return undefined;
-  const value = boundValueOf(sdtPr);
-  return value === undefined || value.length === 0 ? undefined : value;
-};
+/** The bound value a control shows instead of its cache (M5, 29/11/2026): decided once per document by the page's
+ *  own rule and pass (`extractor/ooxml/data-binding.ts#createBindingResolver`, ECMA-376 Part 1 §17.5.2.6), over this
+ *  reading's parse of the same parts; undefined: the cache is read. */
+const boundTextOf = (sdt: N, boundValueOf: BindingResolver | undefined): string | undefined =>
+  boundValueOf?.(first(sdt, "w:sdtPr"));
 
 const visitRun: Visit = (st, c, ctx) => {
   if (st.styles.hidden(first(c, "w:rPr"), ctx.pStyle)) {
@@ -1054,10 +1047,11 @@ const readWalk = async (
     ["footnote", await xmlOf("word/footnotes.xml")],
     ["endnote", await xmlOf("word/endnotes.xml")],
   ] as const;
+  const bindingRoots = [body, ...noteParts.flatMap(([, root]) => (root ? [root] : []))];
   const st: WalkState = {
     styles,
     page: largestPageOf(body),
-    boundValueOf: holdsBinding(body) ? createBindingResolver(await loadCustomXmlStore(pkg)) : undefined,
+    boundValueOf: holdsBinding(body) ? createBindingResolver(await loadCustomXmlStore(pkg), bindingRoots) : undefined,
     collectNumbered,
     fields: [],
     calls: new Set(),

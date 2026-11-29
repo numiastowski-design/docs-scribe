@@ -11,6 +11,8 @@ import type { IRBlock } from "doc-ir";
 import { readDocx } from "./index";
 import { readSource, wordsOf } from "../../pipeline/source-reading-docx";
 import { PAGE_SIZED_LIMITS } from "../page-caps.test.support";
+import { parseXml } from "../ooxml/xml";
+import { createBindingResolver, MAX_BOUND_CHARS } from "../ooxml/data-binding";
 
 const W_NS =
   'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
@@ -152,5 +154,52 @@ describe("review 29/11, nit (a) — a block-level bound control with an empty co
     expect(await pageText(bytes)).toBe("After");
     // Failure value: ["bound", "title", "after"] (the reading took the empty content for an inline control).
     expect(await expectedWords(bytes)).toEqual(["after"]);
+  });
+});
+
+describe("counter-review 29/11, defect 1 — resolving stops once the document's budget is spent, the walk counted", () => {
+  it("400 mappings differing only by an unused prefix, over a part of 120 000 elements: the work stays bounded", async () => {
+    const part = `<cp:props xmlns:cp="urn:example:cover"><cp:title>${"<b>a</b>".repeat(120_000)}</cp:title></cp:props>`;
+    const root = parseXml(part);
+    if (!root) throw new Error("fixture does not parse");
+    const store = new Map([["8A1B2C3D-0000-4000-8000-00000000ABCD", root]]);
+    const sdtPrs = Array.from({ length: 400 }, (_, i) => {
+      const node = parseXml(
+        `<w:sdtPr ${W_NS}><w:dataBinding w:prefixMappings="xmlns:ns0='urn:example:cover' xmlns:x${i}='u'" w:xpath="/ns0:props/ns0:title" w:storeItemID="${ITEM_ID}"/><w:text/></w:sdtPr>`,
+      );
+      if (!node) throw new Error("fixture does not parse");
+      return node;
+    });
+    const paragraphs = { "w:body": sdtPrs.map((sdtPr) => ({ "w:p": [{ "w:sdt": [sdtPr, { "w:sdtContent": [] }] }] })) };
+    const resolver = createBindingResolver(store, [paragraphs]);
+    // Failure value: undefined (no work counted) — every key walked its 240 000 nodes.
+    expect(resolver.work).toBeLessThanOrEqual(2 * MAX_BOUND_CHARS);
+    expect(sdtPrs.filter((sdtPr) => resolver(sdtPr) !== undefined).length).toBeLessThan(10);
+  });
+});
+
+describe("counter-review 29/11, defect 3 — past the cap, the page and the reading agree control by control", () => {
+  it("an inline control holding a paragraph is charged on both sides, in document order", async () => {
+    const control = (cache: string, content: (run: string) => string): string =>
+      "<w:p><w:sdt><w:sdtPr>" +
+      `<w:dataBinding w:prefixMappings="xmlns:ns0='urn:example:cover'" w:xpath="/ns0:props/ns0:title" w:storeItemID="${ITEM_ID}"/><w:text/>` +
+      `</w:sdtPr><w:sdtContent>${content(`<w:r><w:t>${cache}</w:t></w:r>`)}</w:sdtContent></w:sdt></w:p>`;
+    const body =
+      control("cacheone", (run) => `<w:p>${run}</w:p>`) +
+      control("cachetwo", (run) => run) +
+      control("cachethree", (run) => run);
+    const zip = await JSZip.loadAsync(await docxOf(body));
+    zip.file(
+      "customXml/item1.xml",
+      `<?xml version="1.0"?><cp:props xmlns:cp="urn:example:cover"><cp:title>${"a".repeat(600_000)}</cp:title></cp:props>`,
+    );
+    const bytes = await zip.generateAsync({ type: "uint8array" });
+    const caches = ["cacheone", "cachetwo", "cachethree"];
+    const page = await pageText(bytes);
+    const words = await expectedWords(bytes);
+    const onPage = caches.filter((cache) => page.includes(cache));
+    // Failure value: the page binds the first control and shows the two others' caches; the reading binds the second.
+    expect(caches.filter((cache) => words.includes(cache))).toEqual(onPage);
+    expect(onPage).toEqual(["cachetwo", "cachethree"]);
   });
 });

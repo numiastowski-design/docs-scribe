@@ -497,7 +497,10 @@ export const readDocx = async (
   const page = findLargestPage(body);
   // Read only when a content control is bound to data (M5, 29/11/2026, `ooxml/data-binding.ts`).
   const boundValueOf = hasMatchingNode(body, (node) => qualifiedNameOf(node) === "w:dataBinding")
-    ? createBindingResolver(await loadCustomXmlStore(pkg))
+    ? createBindingResolver(
+        await loadCustomXmlStore(pkg),
+        storyRoots.map((story) => story.root),
+      )
     : undefined;
   // What the body and the notes are read with alike.
   const shared = {

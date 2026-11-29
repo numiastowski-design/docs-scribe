@@ -11,7 +11,8 @@
  *  Shared by the page (`docx-reader/body.ts`) and the word-loss reading (`pipeline/source-reading-docx.ts`): which value
  *  the control shows is the standard's rule, not a reading rule of either side.
  *  Bounds (hostile input): `MAX_XPATH_CHARS`, `MAX_XPATH_STEPS`, `MAX_CUSTOM_XML_PARTS`, `MAX_CUSTOM_XML_BYTES`.
- *  NOT here: which content controls take a bound value (the callers: plain-text controls in a paragraph). */
+ *  Also decides which controls take their bound value, in one document-order pass (`createBindingResolver`).
+ *  NOT here: writing the value into the page (`docx-reader/body.ts#boundContent`). */
 
 import { readUnlessDamaged, type OpcPackage } from "./package";
 import { attributesOf, childNodesOf, qualifiedNameOf, type XNode } from "./xml";
@@ -148,33 +149,41 @@ const expandedNameOf = (
   return uri === undefined ? undefined : { namespace: uri, localName: tag.slice(colon + 1) };
 };
 
-/** XPath 1.0 §5.2 string value of an element: its descendant text, in order. */
-/** XPath 1.0 §5.2 string value of an element: its descendant text, in order; undefined once it passes `limit`
- *  characters (the walk stops there). */
-const stringValueOf = (element: XNode, limit: number): string | undefined => {
+/** A walk's allowance: the characters and nodes it may still spend; `spent` grows with each node visited and each
+ *  character kept. */
+interface Allowance {
+  readonly limit: number;
+  spent: number;
+}
+
+/** XPath 1.0 §5.2 string value of an element: its descendant text, in order; undefined once the allowance is spent
+ *  (each node visited and each character kept count one, the walk stops there). */
+const stringValueOf = (element: XNode, allowance: Allowance): string | undefined => {
   const pieces: string[] = [];
-  let length = 0;
   const walk = (node: XNode): boolean => {
     for (const kid of childNodesOf(node)) {
+      allowance.spent++;
       if (typeof kid["#text"] === "string") {
-        length += kid["#text"].length;
-        if (length > limit) return false;
+        allowance.spent += kid["#text"].length;
         pieces.push(kid["#text"]);
       } else if (!walk(kid)) return false;
+      if (allowance.spent > allowance.limit) return false;
     }
     return true;
   };
   return walk(element) ? pieces.join("") : undefined;
 };
 
-/** The element a simple absolute path selects in a part, or undefined. */
-const selectedElement = (root: XNode, steps: readonly Step[]): XNode | undefined => {
+/** The element a simple absolute path selects in a part, or undefined; every candidate examined counts one in the
+ *  allowance, and the walk stops once it is spent. */
+const selectedElement = (root: XNode, steps: readonly Step[], allowance: Allowance): XNode | undefined => {
   let candidates: XNode[] = [root];
-  let scope: ReadonlyMap<string, string> = new Map();
-  let parentScope = scope;
+  let parentScope: ReadonlyMap<string, string> = new Map();
   for (const [index, step] of steps.entries()) {
     const matching: { node: XNode; scope: ReadonlyMap<string, string> }[] = [];
     for (const node of candidates) {
+      allowance.spent++;
+      if (allowance.spent > allowance.limit) return undefined;
       const tag = qualifiedNameOf(node);
       if (tag === undefined || tag === "#text" || tag.startsWith("?")) continue;
       const nodeScope = scopeOf(node, parentScope);
@@ -185,47 +194,81 @@ const selectedElement = (root: XNode, steps: readonly Step[]): XNode | undefined
     const chosen = matching[step.position - 1];
     if (!chosen) return undefined;
     if (index === steps.length - 1) return chosen.node;
-    scope = chosen.scope;
-    parentScope = scope;
+    parentScope = chosen.scope;
     candidates = childNodesOf(chosen.node);
   }
   return undefined;
 };
 
-/** The bound text one document may publish, all controls together (starting value to calibrate, 29/11/2026: a cover
- *  page binds a few dozen short values; the review's hostile file bound 50 000 controls to one 1 MiB value, about 50 GB
- *  of text). Past it, the next controls keep their cache, as for a mapping that does not resolve. Limit: the page and
- *  the word-loss reading meet the controls in their own orders; past the cap (a hostile document) they may disagree on
- *  which controls keep their cache — reported as words lost or invented, visible, never silent. */
+/** What one document may spend on its bound controls, all together: each character published and each node walked to
+ *  find or read a value counts one (starting value to calibrate, 29/11/2026: a cover page binds a few dozen short
+ *  values; the review's hostile files bound 50 000 controls to one 1 MiB value, or 400 mappings to a part of 120 000
+ *  elements). Past it, no mapping is resolved any more: the next controls keep their cache, as for a mapping that does
+ *  not resolve. */
 export const MAX_BOUND_CHARS = 1_000_000;
 
-/** Resolves the controls of ONE document: `(sdtPr) => text | undefined`, the text a content control bound to data
- *  shows; undefined when the mapping is absent, not a simple absolute path, resolves to no element, or would pass
- *  `MAX_BOUND_CHARS` for the document (the caller keeps the cache). A mapping is resolved once per document and its
- *  value reused (`(item id, path, prefix mappings)`); every use counts toward the cap. */
-export type BindingResolver = (sdtPr: XNode | undefined) => string | undefined;
+/** The value a content control bound to data shows, decided once per document (`createBindingResolver`); undefined: its
+ *  cache stands. `work` is what the decisions spent (`MAX_BOUND_CHARS`). */
+export interface BindingResolver {
+  (sdtPr: XNode | undefined): string | undefined;
+  readonly work: number;
+}
 
-export const createBindingResolver = (store: CustomXmlStore): BindingResolver => {
+/** Whether a content control may take a bound value: a plain-text control (`w:text`, ECMA-376 Part 1 §17.5.2.44) with a
+ *  mapping. The callers give it only to an INLINE control (§17.5.2.31, met inside a paragraph). */
+const isBindable = (sdtPr: XNode | undefined): sdtPr is XNode =>
+  sdtPr !== undefined &&
+  childNodesOf(sdtPr).some((kid) => qualifiedNameOf(kid) === "w:text") &&
+  childNodesOf(sdtPr).some((kid) => qualifiedNameOf(kid) === "w:dataBinding");
+
+/** Decides, in ONE pass in document order over `roots` (the body, then the notes), which inline plain-text controls
+ *  show their bound value: the page and the word-loss reading each build it over their own parse of the same parts,
+ *  with this one rule, so past `MAX_BOUND_CHARS` they keep the same caches control by control (review 29/11/2026).
+ *  A control is inline when met inside a `w:p` and not inside a text box story below it. A bound control's content is
+ *  not walked (the value replaces it). A mapping is resolved once (`(item id, path, prefix mappings)`); every control
+ *  showing it is charged its length. An empty value is not shown (Word shows the placeholder: the cache). */
+export const createBindingResolver = (store: CustomXmlStore, roots: readonly XNode[]): BindingResolver => {
+  const decided = new Map<XNode, string>();
   const resolved = new Map<string, string | undefined>();
-  let used = 0;
-  return (sdtPr) => {
-    const binding = sdtPr ? childNodesOf(sdtPr).find((kid) => qualifiedNameOf(kid) === "w:dataBinding") : undefined;
-    if (!binding || store.size === 0) return undefined;
+  let spent = 0;
+  const resolve = (binding: XNode): string | undefined => {
     const attributes = attributesOf(binding);
     const storeItemId = attributes["w:storeItemID"];
     const xpath = attributes["w:xpath"];
     if (storeItemId === undefined || xpath === undefined) return undefined;
     const key = JSON.stringify([normalisedId(storeItemId), xpath, attributes["w:prefixMappings"] ?? ""]);
-    if (!resolved.has(key)) {
-      const root = store.get(normalisedId(storeItemId));
-      const steps = stepsOf(xpath.trim(), prefixMappingsOf(attributes["w:prefixMappings"]));
-      const documentElement = documentElementOf(root);
-      const element = documentElement && steps ? selectedElement(documentElement, steps) : undefined;
-      resolved.set(key, element ? stringValueOf(element, MAX_BOUND_CHARS) : undefined);
-    }
-    const value = resolved.get(key);
-    if (value === undefined || used + value.length > MAX_BOUND_CHARS) return undefined;
-    used += value.length;
+    if (resolved.has(key)) return resolved.get(key);
+    if (spent >= MAX_BOUND_CHARS) return undefined;
+    const allowance: Allowance = { limit: MAX_BOUND_CHARS - spent, spent: 0 };
+    const steps = stepsOf(xpath.trim(), prefixMappingsOf(attributes["w:prefixMappings"]));
+    const documentElement = documentElementOf(store.get(normalisedId(storeItemId)));
+    const element = documentElement && steps ? selectedElement(documentElement, steps, allowance) : undefined;
+    const value = element ? stringValueOf(element, allowance) : undefined;
+    // The walk is charged whatever it found; the characters of the value are charged per control below.
+    spent += allowance.spent - (value?.length ?? 0);
+    resolved.set(key, value);
     return value;
   };
+  const visit = (node: XNode, inParagraph: boolean): void => {
+    for (const kid of childNodesOf(node)) {
+      const tag = qualifiedNameOf(kid);
+      if (tag === undefined || tag === "#text") continue;
+      if (tag === "w:sdt" && inParagraph) {
+        const sdtPr = childNodesOf(kid).find((part) => qualifiedNameOf(part) === "w:sdtPr");
+        const binding = isBindable(sdtPr)
+          ? childNodesOf(sdtPr).find((part) => qualifiedNameOf(part) === "w:dataBinding")
+          : undefined;
+        const value = binding ? resolve(binding) : undefined;
+        if (sdtPr && value !== undefined && value.length > 0 && spent + value.length <= MAX_BOUND_CHARS) {
+          spent += value.length;
+          decided.set(sdtPr, value);
+          continue;
+        }
+      }
+      visit(kid, tag === "w:p" ? true : tag === "w:txbxContent" ? false : inParagraph);
+    }
+  };
+  if (store.size > 0) for (const root of roots) visit(root, false);
+  const resolver = (sdtPr: XNode | undefined): string | undefined => (sdtPr ? decided.get(sdtPr) : undefined);
+  return Object.assign(resolver, { work: spent });
 };
