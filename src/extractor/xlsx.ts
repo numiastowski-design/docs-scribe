@@ -319,7 +319,8 @@ export const extractXlsx = async (
     return blocks;
   };
 
-  // Anchored pictures: image blocks UNDER the table, never with alt text, through the shared collector (which also
+  // Anchored pictures: image blocks UNDER the table, never with alt text (`xdr:cNvPr@descr` is not read: rule « nothing
+  // invisible », attribute included, OOXML study M17, decided 29/11/2026), through the shared collector (which also
   // reduces oversize ones).
   const collector = new ImageCollector();
   // The workbook-wide inflated-bytes budget of the pictures, the same rule as the docx and pptx readers: a read is refused

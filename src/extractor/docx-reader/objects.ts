@@ -80,7 +80,7 @@ const pictureBlock = (pic: XNode, widthPt: number | undefined, imageLookup: Imag
   const found = relId === undefined ? undefined : imageLookup(relId);
   if (!found) return undefined;
   // Rule « nothing invisible » (09/10/2026): `pic:cNvPr@descr` is not shown on the page, so it is never read as alt
-  // text.
+  // text, attribute included (OOXML study M17, decided 29/11/2026).
   return {
     kind: "image",
     ref: { ...found, ...(widthPt !== undefined && widthPt > 0 ? { widthPt } : {}) },

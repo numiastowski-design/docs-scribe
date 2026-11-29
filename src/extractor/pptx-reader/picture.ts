@@ -5,7 +5,8 @@
  *  published: an external `r:link` (never fetched), a missing part, a video
  *  or a sound, a crop that cannot be applied.
  *  Its alternative text (`p:cNvPr descr`) is never read: a presentation's
- *  alt text is not published (25/09/2026).
+ *  alt text is not published (25/09/2026; rule « nothing invisible »,
+ *  attribute included: OOXML study M17, decided 29/11/2026).
  *  NOT here: the published width, capped by the file's own pixels and 744 px
  *  (`renderer/storage.ts#publishedImageWidthPx`), the group scale
  *  (`chOff`/`chExt`, applied in `pptx-reader/shapes.ts`), decoding a PNG
