@@ -628,6 +628,9 @@ interface WalkCtx {
   deferred: Chunk[];
   pStyle: string | undefined;
   cause: MissingWordCause;
+  /** Inside a paragraph (`visitParagraph`): a content control met here is an inline one (§17.5.2.31), the only kind the
+   *  page gives a bound value (`boundTextOf`). */
+  inParagraph?: true;
 }
 
 type Visit = (st: WalkState, c: N, ctx: WalkCtx) => void;
@@ -654,10 +657,17 @@ const withCause = (ctx: WalkCtx, cause: MissingWordCause): WalkCtx => ({
   deferred: ctx.deferred,
   pStyle: ctx.pStyle,
   cause,
+  ...(ctx.inParagraph ? { inParagraph: true as const } : {}),
 });
 
 /** Children read for their fields and note calls only: their words go to sinks that are thrown away. */
-const discarded = (ctx: WalkCtx): WalkCtx => ({ sink: [], deferred: [], pStyle: ctx.pStyle, cause: ctx.cause });
+const discarded = (ctx: WalkCtx): WalkCtx => ({
+  sink: [],
+  deferred: [],
+  pStyle: ctx.pStyle,
+  cause: ctx.cause,
+  ...(ctx.inParagraph ? { inParagraph: true as const } : {}),
+});
 
 /** The children of `n`, each read by the visit of its kind (`VISITS`); a kind with no visit is read through, its children in place. */
 const walkChildren = (st: WalkState, n: N, ctx: WalkCtx): void => {
@@ -698,7 +708,7 @@ const visitSimpleField: Visit = (st, c, ctx) => {
 const visitContentControl: Visit = (st, c, ctx) => {
   const gallery = attrOf(first(first(first(c, "w:sdtPr"), "w:docPartObj"), "w:docPartGallery") ?? {}, "w:val");
   if (gallery === "Table of Contents" && !hasTocField(c)) return;
-  const value = boundTextOf(c, st.boundValueOf);
+  const value = ctx.inParagraph ? boundTextOf(c, st.boundValueOf) : undefined;
   if (value === undefined) {
     walkChildren(st, c, withCause(ctx, "content-control"));
     return;
@@ -890,7 +900,7 @@ const visitParagraph: Visit = (st, c, ctx) => {
   const directNum = attrOf(first(first(pPr, "w:numPr"), "w:numId") ?? {}, "w:val");
   const numbered = directNum !== undefined ? directNum !== "0" : st.styles.numberedByStyle(style);
   const own: Chunk[] = [];
-  walkChildren(st, c, { sink: own, deferred: ctx.deferred, pStyle: style, cause: ctx.cause });
+  walkChildren(st, c, { sink: own, deferred: ctx.deferred, pStyle: style, cause: ctx.cause, inParagraph: true });
   if (numbered && st.collectNumbered) st.numberedParagraphs.push(own.map((k) => k.text).join(""));
   st.tally.paragraph(
     st.styles.headingLevelOf(style),

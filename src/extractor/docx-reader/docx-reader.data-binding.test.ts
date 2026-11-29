@@ -142,3 +142,15 @@ describe("review 29/11, defect 3 — a hidden bound control is hidden on both si
     expect(await expectedWords(bytes)).toEqual(["title"]);
   });
 });
+
+describe("review 29/11, nit (a) — a block-level bound control with an empty content", () => {
+  it("shows nothing on the page and is expected nowhere", async () => {
+    const block =
+      `<w:sdt><w:sdtPr><w:dataBinding w:prefixMappings="xmlns:ns0='urn:example:cover'" w:xpath="/ns0:props/ns0:title" w:storeItemID="${ITEM_ID}"/><w:text/></w:sdtPr><w:sdtContent/></w:sdt>` +
+      "<w:p><w:r><w:t>After</w:t></w:r></w:p>";
+    const bytes = await docxOf(block);
+    expect(await pageText(bytes)).toBe("After");
+    // Failure value: ["bound", "title", "after"] (the reading took the empty content for an inline control).
+    expect(await expectedWords(bytes)).toEqual(["after"]);
+  });
+});
