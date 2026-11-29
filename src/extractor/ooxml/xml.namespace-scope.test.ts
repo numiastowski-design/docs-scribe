@@ -11,11 +11,13 @@ const declarations = (level: number): string =>
   Array.from({ length: 900 }, (_, i) => ` xmlns:p${level}x${i}="urn:${level}:${i}"`).join("");
 
 describe("third counter-review 29/11, defect 1 — parseXml never copies the namespace scope per element", () => {
-  it("10 levels of 900 declarations over 3 000 declaring elements cost per byte about what the same tree without them costs", () => {
+  it("10 levels of 900 declarations over 30 000 declaring elements cost about what the same tree with plain attributes costs", () => {
+    // Same bytes and attributes on both sides: the baseline writes "xmlnsx" for "xmlns:" (a plain attribute), so the
+    // ratio isolates the namespace scope.
     const tree = (declaring: boolean): string => {
-      let inner = `${(declaring ? '<cp:a xmlns:z="v"/>' : "<cp:a/>").repeat(3_000)}<cp:title>found</cp:title>`;
-      for (let level = 9; level >= 0; level--) inner = `<cp:s${declaring ? declarations(level) : ""}>${inner}</cp:s>`;
-      return `<cp:props xmlns:cp="urn:example:cover">${inner}</cp:props>`;
+      let inner = `${'<cp:a xmlns:z="v"/>'.repeat(30_000)}<cp:title>found</cp:title>`;
+      for (let level = 9; level >= 0; level--) inner = `<cp:s${declarations(level)}>${inner}</cp:s>`;
+      return `<cp:props xmlns:cp="urn:example:cover">${declaring ? inner : inner.replaceAll("xmlns:", "xmlnsx")}</cp:props>`;
     };
     const timed = (xml: string): number => {
       const started = performance.now();
@@ -25,10 +27,11 @@ describe("third counter-review 29/11, defect 1 — parseXml never copies the nam
     const declaringXml = tree(true);
     const plainXml = tree(false);
     expect(qualifiedNameOf(parseXml(declaringXml) ?? {})).toBe("cp:props");
-    const perByte = (xml: string): number => Math.min(timed(xml), timed(xml)) / xml.length;
-    const ratio = perByte(declaringXml) / perByte(plainXml);
-    // Per byte: the declaring tree is ten times longer (9 000 declarations). Failure value: tens of times (the scope
-    // copied for each declaring element).
+    expect(declaringXml.length).toBe(plainXml.length);
+    const baseline = Math.min(timed(plainXml), timed(plainXml));
+    expect(baseline).toBeGreaterThan(20);
+    const ratio = Math.min(timed(declaringXml), timed(declaringXml)) / baseline;
+    // Failure value: tens of times (the scope copied for each declaring element).
     expect(ratio).toBeLessThan(3);
   });
 
