@@ -205,13 +205,16 @@ describe("counter-review 29/11, defect 3 — past the cap, the page and the read
 });
 
 describe("counter-review 29/11 (2), defect 1 — a namespace scope is never copied per element", () => {
-  it("10 levels of 900 declarations over 3 000 declaring candidates cost about what the same part without them costs", () => {
+  it("10 levels of 900 declarations over 60 000 declaring candidates cost about what the same part with plain attributes costs", () => {
     const declarations = (level: number): string =>
       Array.from({ length: 900 }, (_, i) => ` xmlns:p${level}x${i}="urn:${level}:${i}"`).join("");
     const partOf = (declaring: boolean) => {
-      let inner = `${(declaring ? '<cp:a xmlns:z="v"/>' : "<cp:a/>").repeat(3_000)}<cp:title>found</cp:title>`;
-      for (let level = 9; level >= 0; level--) inner = `<cp:s${declaring ? declarations(level) : ""}>${inner}</cp:s>`;
-      const root = parseXml(`<cp:props xmlns:cp="urn:example:cover">${inner}</cp:props>`);
+      let inner = `${'<cp:a xmlns:z="v"/>'.repeat(60_000)}<cp:title>found</cp:title>`;
+      for (let level = 9; level >= 0; level--) inner = `<cp:s${declarations(level)}>${inner}</cp:s>`;
+      // The baseline carries the same attributes, plain ("xmlnsx" for "xmlns:", same length): the ratio isolates the
+      // namespace scope.
+      const body = declaring ? inner : inner.replaceAll("xmlns:", "xmlnsx");
+      const root = parseXml(`<cp:props xmlns:cp="urn:example:cover">${body}</cp:props>`);
       if (!root) throw new Error("fixture does not parse");
       return root;
     };
@@ -229,11 +232,11 @@ describe("counter-review 29/11 (2), defect 1 — a namespace scope is never copi
     const declaring = partOf(true);
     const plain = partOf(false);
     expect(resolve(declaring).value).toBe("found");
-    const ratio =
-      Math.min(resolve(declaring).ms, resolve(declaring).ms) /
-      Math.max(Math.min(resolve(plain).ms, resolve(plain).ms), 1);
-    // Failure value: thousands of times (each declaring candidate copied the 9 000-entry scope: 3.5 s).
-    expect(ratio).toBeLessThan(20);
+    const baseline = Math.min(resolve(plain).ms, resolve(plain).ms);
+    expect(baseline).toBeGreaterThan(20);
+    const ratio = Math.min(resolve(declaring).ms, resolve(declaring).ms) / baseline;
+    // Failure value: hundreds of times (each declaring candidate copied the 9 000-entry scope).
+    expect(ratio).toBeLessThan(3);
   });
 });
 

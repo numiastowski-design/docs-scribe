@@ -85,14 +85,14 @@ const footnoteChain = (n: number, increasing: boolean): Promise<Uint8Array> => {
 };
 
 describe("control readings: cost bounded on hostile tables and notes", () => {
-  it("PowerPoint: spanning cells cost linearly — 4 000 columns take less than 8× 1 000 (quadratic: 17×, 7.7 s before)", async () => {
+  it("PowerPoint: spanning cells cost linearly — 8 000 columns take less than 24× 1 000 (linear ≈ 8×, quadratic ≈ 64×; 7.7 s for 4 000 before)", async () => {
     const small = await spanningDeck(1000);
-    const large = await spanningDeck(4000);
+    const large = await spanningDeck(8000);
     await readPptxConservationSource(small, "en"); // warm-up
     const ratio =
       (await best(() => readPptxConservationSource(large, "en"))) /
       (await best(() => readPptxConservationSource(small, "en")));
-    expect(ratio).toBeLessThan(8);
+    expect(ratio).toBeLessThan(24);
   });
 
   it("Word: 4 000 footnotes listed in increasing order cost less than 3× the calling order (49× before: 7.8 s vs 160 ms)", async () => {
