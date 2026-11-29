@@ -75,7 +75,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "doc-ir": "^0.2.0",
+    "doc-ir": "0.3.0",
     "parse5": "^8.1.1"
   },
   "devDependencies": {
