@@ -699,8 +699,14 @@ const visitContentControl: Visit = (st, c, ctx) => {
   const gallery = attrOf(first(first(first(c, "w:sdtPr"), "w:docPartObj"), "w:docPartGallery") ?? {}, "w:val");
   if (gallery === "Table of Contents" && !hasTocField(c)) return;
   const value = boundTextOf(c, st.boundValueOf);
-  if (value !== undefined) pushText(st, withCause(ctx, "content-control"), value.replace(/\n/g, " "));
-  else walkChildren(st, c, withCause(ctx, "content-control"));
+  if (value === undefined) {
+    walkChildren(st, c, withCause(ctx, "content-control"));
+    return;
+  }
+  // The page writes the bound text as one run with the control's run properties (`docx-reader/body.ts#boundContent`):
+  // the same hidden test as any run (`visitRun`), so a hidden control is expected nowhere.
+  if (!st.styles.hidden(first(first(c, "w:sdtPr"), "w:rPr"), ctx.pStyle))
+    pushText(st, withCause(ctx, "content-control"), value.replace(/\n/g, " "));
 };
 
 /** Whether a node holds a `w:dataBinding` (the Custom XML Data parts are read only then). */

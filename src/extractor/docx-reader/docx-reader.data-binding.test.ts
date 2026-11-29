@@ -132,3 +132,13 @@ describe("review 29/11, defect 2 — the bound text of a document is capped in t
     expect((await expectedWords(bytes)).filter((word) => word === "cached")).toHaveLength(2);
   });
 });
+
+describe("review 29/11, defect 3 — a hidden bound control is hidden on both sides", () => {
+  it("the control's run properties hide it (w:vanish): no bound word on the page, none expected", async () => {
+    const hidden = bound("/ns0:props/ns0:title", "<w:rPr><w:vanish/></w:rPr><w:text/>");
+    const bytes = await docxOf(hidden);
+    expect(await pageText(bytes)).toBe("Title: ");
+    // Failure value: ["title", "bound", "title"] (the reading pushed the bound text without the hidden test).
+    expect(await expectedWords(bytes)).toEqual(["title"]);
+  });
+});
