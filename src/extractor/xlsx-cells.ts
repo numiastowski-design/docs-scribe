@@ -97,6 +97,9 @@ export interface WorksheetCells {
    *  An empty `<v>` counts, EXCEPT on a string-typed formula (`t="str"`),
    *  where it IS the cached result. Each distinct written reference once. */
   readonly formulasWithoutValue: CellAddress[];
+  /** The numeric cells whose number format a conditional-formatting rule this reader does not evaluate could have
+   *  changed (M3, 29/11/2026, `xlsx-conditional-formats.ts`): they keep their own format, counted under the table. */
+  readonly conditionalFormatUnread?: readonly CellAddress[];
 }
 
 export interface SharedStringsAndStyles {
@@ -591,15 +594,20 @@ const applyConditionalNumberFormats = (
   sheetXml: XNode,
   workbook: SharedStringsAndStyles,
   cells: Map<string, WorksheetCell>,
-): void => {
+): CellAddress[] => {
+  const unread: CellAddress[] = [];
   const formatOf = conditionalNumberFormatOf(sheetXml, workbook.dxfFormatCodes ?? []);
-  if (formatOf === undefined) return;
+  if (formatOf === undefined) return unread;
   for (const [reference, cell] of cells) {
     if (cell.value.t !== "n") continue;
     const address = parseCellReference(reference);
-    const code = address ? formatOf(address.rowIndex, address.columnIndex, cell.value.v) : undefined;
-    if (code !== undefined) cells.set(reference, { ...cell, formatCode: code, isBuiltinNumFmt14: false });
+    if (!address) continue;
+    const outcome = formatOf(address.rowIndex, address.columnIndex, cell.value.v);
+    if (outcome.abstained) unread.push(address);
+    if (outcome.formatCode !== undefined)
+      cells.set(reference, { ...cell, formatCode: outcome.formatCode, isBuiltinNumFmt14: false });
   }
+  return unread;
 };
 
 /** One worksheet part's cells. `sheetXml`: the part as the caller already
@@ -617,7 +625,7 @@ export async function readWorksheetCells(
     extent: createExtentTracker(),
   };
   readRows(sheetXml, workbook, accumulator);
-  applyConditionalNumberFormats(sheetXml, workbook, accumulator.cells);
+  const conditionalFormatUnread = applyConditionalNumberFormats(sheetXml, workbook, accumulator.cells);
   const hiddenCols = hiddenColsOf(sheetXml);
   const merges = mergesOf(sheetXml);
   const hyperlinks = await hyperlinksOf(opcPackage, sheetPartPath, sheetXml);
@@ -630,6 +638,7 @@ export async function readWorksheetCells(
     hiddenColumns: hiddenCols,
     hyperlinks,
     formulasWithoutValue: [...accumulator.noValue.values()],
+    conditionalFormatUnread,
   };
 }
 

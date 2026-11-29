@@ -405,9 +405,16 @@ export const extractXlsx = async (
                   grid.keptRowSet.has(formulaCell.rowIndex) && grid.keptColSet.has(formulaCell.columnIndex),
               ).length;
               const sheetName = cutNoticeName(sheetInfo.name);
+              // Same rule: only the cells of the PUBLISHED grid.
+              const visibleUnread = (sheet.conditionalFormatUnread ?? []).filter(
+                (cell) => grid.keptRowSet.has(cell.rowIndex) && grid.keptColSet.has(cell.columnIndex),
+              ).length;
               return [
                 ...(visibleNoValue > 0
                   ? [{ kind: "formula-cells-empty" as const, sheet: sheetName, count: visibleNoValue }]
+                  : []),
+                ...(visibleUnread > 0
+                  ? [{ kind: "conditional-format-unread" as const, sheet: sheetName, count: visibleUnread }]
                   : []),
                 ...(grid.codeNotOursCells > 0
                   ? [{ kind: "number-format-unsupported" as const, sheet: sheetName, count: grid.codeNotOursCells }]

@@ -9,8 +9,7 @@
  *  Abstains — the cell keeps its own format — when a rule it cannot evaluate (any other type, a formula operand, a
  *  missing priority, `between` with its bounds reversed) stands before the answer and could change the format (it
  *  carries a `numFmt`) or end the walk (`stopIfTrue`). A rule that changes only colours, fonts or borders changes no
- *  text and is passed over. Limit: the abstention is not signalled yet (no notice kind fits; written in the report of
- *  29/11/2026). Limit: text cells are not judged (a `numFmt` only writes numbers here).
+ *  text and is passed over. An abstention is counted per cell (`xlsx.ts`: `conditional-format-unread`). Limit: text cells are not judged (a `numFmt` only writes numbers here).
  *  Limit: the conservation reading (`pipeline/source-reading-xlsx.ts`) does not read conditional formats: a rule
  *  hiding a number (`;;;`) would be reported there as a missing cell, visible, never silent.
  *  NOT here: writing the number (`xlsx-number-format.ts`), the cell's own format (`xlsx-cells.ts`).
@@ -172,27 +171,40 @@ const rulesOf = (sheetXml: XNode, dxfCodes: readonly (string | undefined)[]): Ru
 const covers = (rule: Rule, row: number, col: number): boolean =>
   rule.ranges.some((r) => row >= r.startRow && row <= r.endRow && col >= r.startCol && col <= r.endCol);
 
-/** The number format conditional formatting gives a numeric cell of the sheet: a function answering the code that
- *  replaces the cell's own, or undefined (no rule applies, or this reader abstains). `undefined` itself when the sheet
- *  has no rule that could change a number format. */
+/** What conditional formatting does to a numeric cell's format: `formatCode` replaces the cell's own; `abstained`: a
+ *  rule this reader did not evaluate could have changed it (the cell keeps its own format, counted as
+ *  `conditional-format-unread`). Neither: no rule changes it. */
+export interface ConditionalOutcome {
+  readonly formatCode?: string;
+  readonly abstained?: true;
+}
+
+const NO_CHANGE: ConditionalOutcome = {};
+const ABSTAINED: ConditionalOutcome = { abstained: true };
+
+/** The outcome of conditional formatting for a numeric cell of the sheet (`ConditionalOutcome`); `undefined` itself
+ *  when the sheet has no rule that could change a number format. */
 export const conditionalNumberFormatOf = (
   sheetXml: XNode,
   dxfCodes: readonly (string | undefined)[],
-): ((row: number, col: number, value: number) => string | undefined) | undefined => {
+): ((row: number, col: number, value: number) => ConditionalOutcome) | undefined => {
   const rules = rulesOf(sheetXml, dxfCodes);
   if (!rules.some((rule) => rule.formatCode !== undefined)) return undefined;
   return (row, col, value) => {
-    for (const rule of rules) {
-      if (!covers(rule, row, col)) continue;
+    const covering = rules.filter((rule) => covers(rule, row, col));
+    for (const [index, rule] of covering.entries()) {
       if (rule.test === undefined) {
-        // Unknown truth: it could set the format or end the walk — abstain; otherwise it changes no text.
-        if (rule.formatCode !== undefined || rule.stopIfTrue) return undefined;
+        // Unknown truth: it could set the format, or end the walk before a rule below that sets one — abstain;
+        // otherwise it changes no text.
+        if (rule.formatCode !== undefined) return ABSTAINED;
+        if (rule.stopIfTrue && covering.slice(index + 1).some((below) => below.formatCode !== undefined))
+          return ABSTAINED;
         continue;
       }
       if (!rule.test(value)) continue;
-      if (rule.formatCode !== undefined) return rule.formatCode;
-      if (rule.stopIfTrue) return undefined;
+      if (rule.formatCode !== undefined) return { formatCode: rule.formatCode };
+      if (rule.stopIfTrue) return NO_CHANGE;
     }
-    return undefined;
+    return NO_CHANGE;
   };
 };

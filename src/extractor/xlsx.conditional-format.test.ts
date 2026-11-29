@@ -136,3 +136,30 @@ describe("M3 (29/11) — a cellIs conditional format with a number format change
     expect(await texts([7], cf)).toEqual(["7.00 big"]);
   });
 });
+
+describe("M3 (29/11) — the cells whose format a rule we did not evaluate could change are counted", () => {
+  const noticesOf = async (values: readonly number[], cf: string) =>
+    (await extractXlsx(await workbook(values, cf), "en", PAGE_SIZED_LIMITS)).notices.filter(
+      (notice) => notice.kind === "conditional-format-unread",
+    );
+
+  it("an expression rule with a number format over two numeric cells: one notice, count 2", async () => {
+    const cf = block("A1:A2", rule('type="expression" dxfId="0" priority="1"', ["A1>0"]));
+    // Failure value: [] (the abstention is silent).
+    expect(await noticesOf([1, 2], cf)).toEqual([{ kind: "conditional-format-unread", sheet: "S", count: 2 }]);
+  });
+
+  it("an unevaluated stopIfTrue rule with no number format below it changes nothing: no notice", async () => {
+    const cf = block("A1", rule('type="top10" dxfId="2" priority="1" stopIfTrue="1" rank="1"'));
+    expect(await noticesOf([7], cf)).toEqual([]);
+  });
+
+  it("an evaluated rule and a colour-only rule: no notice", async () => {
+    const cf = block(
+      "A1",
+      rule('type="dataBar" priority="1"'),
+      rule('type="cellIs" dxfId="0" priority="2" operator="greaterThan"', ["0"]),
+    );
+    expect(await noticesOf([7], cf)).toEqual([]);
+  });
+});
