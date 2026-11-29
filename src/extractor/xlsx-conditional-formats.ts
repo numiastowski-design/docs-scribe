@@ -48,7 +48,8 @@ const OPERATORS: ReadonlySet<string> = new Set<Operator>([
 ]);
 
 interface Rule {
-  readonly ranges: readonly Range[];
+  /** Its `conditionalFormatting`, index into `ParsedRules.blocks`. */
+  readonly block: number;
   readonly priority: number;
   /** Document order, the tie-break of equal priorities. */
   readonly order: number;
@@ -61,7 +62,7 @@ interface Rule {
 
 /** The conditional-formatting rules one sheet may declare before none is read (starting value to calibrate, 29/11/2026:
  *  no real workbook measured yet; a hostile file could multiply rules × ranges × cells). Past it every cell keeps its own
- *  format, today's behaviour. */
+ *  format and counts as unread (when a rule carries a number format). */
 export const MAX_CONDITIONAL_RULES = 1_000;
 /** The ranges all `sqref`s of one sheet may name, same reason and same fallback. */
 export const MAX_CONDITIONAL_RANGES = 10_000;
@@ -143,33 +144,53 @@ const cellIsTest = (cfRule: XNode): ((value: number) => boolean) | undefined => 
   }
 };
 
-/** The rules of a sheet, in evaluation order; empty past the bounds. */
-const rulesOf = (sheetXml: XNode, dxfCodes: readonly (string | undefined)[]): Rule[] => {
+/** The rules of a sheet, in evaluation order, each pointing at the ranges of its `conditionalFormatting` (`blocks`,
+ *  shared by its rules: a range is tested once per cell, not once per rule). */
+interface ParsedRules {
+  readonly blocks: readonly (readonly Range[])[];
+  readonly rules: readonly Rule[];
+  readonly rangeCount: number;
+  /** A bound on the rule or range COUNTS was passed: nothing past it was kept. */
+  readonly overCounts: boolean;
+  /** A rule carries a number format (kept or not). */
+  readonly hasFormatRule: boolean;
+}
+
+const rulesOf = (sheetXml: XNode, dxfCodes: readonly (string | undefined)[]): ParsedRules => {
+  const blocks: Range[][] = [];
   const rules: Rule[] = [];
   let rangeCount = 0;
+  let overCounts = false;
+  let hasFormatRule = false;
   for (const formatting of findChildren(sheetXml, "conditionalFormatting")) {
     const ranges = rangesOf(attributeOf(formatting, "sqref") ?? "");
     rangeCount += ranges.length;
+    const block = blocks.length;
+    blocks.push(ranges);
     for (const cfRule of findChildren(formatting, "cfRule")) {
-      if (rules.length >= MAX_CONDITIONAL_RULES || rangeCount > MAX_CONDITIONAL_RANGES) return [];
-      const priority = Number(attributeOf(cfRule, "priority"));
       const dxfId = attributeOf(cfRule, "dxfId");
+      const formatCode = dxfId !== undefined && /^\d+$/.test(dxfId) ? dxfCodes[Number(dxfId)] : undefined;
+      if (formatCode !== undefined) hasFormatRule = true;
+      if (rules.length >= MAX_CONDITIONAL_RULES || rangeCount > MAX_CONDITIONAL_RANGES) overCounts = true;
+      if (overCounts) continue;
+      const priority = Number(attributeOf(cfRule, "priority"));
       const hasPriority = Number.isInteger(priority) && priority >= 1;
       rules.push({
-        ranges,
+        block,
         priority: hasPriority ? priority : Number.MAX_SAFE_INTEGER,
         order: rules.length,
         stopIfTrue: isXsdTrue(attributeOf(cfRule, "stopIfTrue")),
-        formatCode: dxfId !== undefined && /^\d+$/.test(dxfId) ? dxfCodes[Number(dxfId)] : undefined,
+        formatCode,
         test: hasPriority ? cellIsTest(cfRule) : undefined,
       });
     }
   }
-  return rules.sort((a, b) => a.priority - b.priority || a.order - b.order);
+  rules.sort((a, b) => a.priority - b.priority || a.order - b.order);
+  return { blocks, rules, rangeCount, overCounts, hasFormatRule };
 };
 
-const covers = (rule: Rule, row: number, col: number): boolean =>
-  rule.ranges.some((r) => row >= r.startRow && row <= r.endRow && col >= r.startCol && col <= r.endCol);
+const inRanges = (ranges: readonly Range[], row: number, col: number): boolean =>
+  ranges.some((r) => row >= r.startRow && row <= r.endRow && col >= r.startCol && col <= r.endCol);
 
 /** What conditional formatting does to a numeric cell's format: `formatCode` replaces the cell's own; `abstained`: a
  *  rule this reader did not evaluate could have changed it (the cell keeps its own format, counted as
@@ -182,29 +203,49 @@ export interface ConditionalOutcome {
 const NO_CHANGE: ConditionalOutcome = {};
 const ABSTAINED: ConditionalOutcome = { abstained: true };
 
-/** The outcome of conditional formatting for a numeric cell of the sheet (`ConditionalOutcome`); `undefined` itself
- *  when the sheet has no rule that could change a number format. */
-export const conditionalNumberFormatOf = (
+/** The checks one sheet's conditional formatting may cost: numeric cells × (ranges + rules), each cell testing every
+ *  range once and walking the rules once (starting value to calibrate, 29/11/2026: a real sheet of 100 000 numbers under
+ *  50 ranges and rules costs 5 000 000; the review's hostile sheet, 10 000 numbers × 10 999, costs 110 000 000). Past it
+ *  no rule is evaluated: every numeric cell keeps its own format and counts as unread. */
+export const MAX_CONDITIONAL_CHECKS = 10_000_000;
+
+/** A sheet's conditional formatting for its numeric cells: `outcomeOf` answers each cell's outcome
+ *  (`ConditionalOutcome`); `overBounds`: a rule with a number format exists but the rules were not evaluated (a count or
+ *  work bound passed) — every numeric cell keeps its own format and counts as unread. Neither: no rule could change a
+ *  number format. */
+export interface ConditionalFormats {
+  readonly outcomeOf?: (row: number, col: number, value: number) => ConditionalOutcome;
+  readonly overBounds?: true;
+}
+
+/** The conditional formatting of a sheet holding `numericCellCount` numeric cells (`ConditionalFormats`). */
+export const conditionalFormatsOf = (
   sheetXml: XNode,
   dxfCodes: readonly (string | undefined)[],
-): ((row: number, col: number, value: number) => ConditionalOutcome) | undefined => {
-  const rules = rulesOf(sheetXml, dxfCodes);
-  if (!rules.some((rule) => rule.formatCode !== undefined)) return undefined;
-  return (row, col, value) => {
-    const covering = rules.filter((rule) => covers(rule, row, col));
-    for (const [index, rule] of covering.entries()) {
-      if (rule.test === undefined) {
-        // Unknown truth: it could set the format, or end the walk before a rule below that sets one — abstain;
-        // otherwise it changes no text.
-        if (rule.formatCode !== undefined) return ABSTAINED;
-        if (rule.stopIfTrue && covering.slice(index + 1).some((below) => below.formatCode !== undefined))
-          return ABSTAINED;
-        continue;
+  numericCellCount: number,
+): ConditionalFormats => {
+  const { blocks, rules, rangeCount, overCounts, hasFormatRule } = rulesOf(sheetXml, dxfCodes);
+  if (!hasFormatRule) return {};
+  if (overCounts || numericCellCount * (rangeCount + rules.length) > MAX_CONDITIONAL_CHECKS)
+    return { overBounds: true };
+  return {
+    outcomeOf: (row, col, value) => {
+      const covered = blocks.map((ranges) => inRanges(ranges, row, col));
+      const covering = rules.filter((rule) => covered[rule.block]);
+      for (const [index, rule] of covering.entries()) {
+        if (rule.test === undefined) {
+          // Unknown truth: it could set the format, or end the walk before a rule below that sets one — abstain;
+          // otherwise it changes no text.
+          if (rule.formatCode !== undefined) return ABSTAINED;
+          if (rule.stopIfTrue && covering.slice(index + 1).some((below) => below.formatCode !== undefined))
+            return ABSTAINED;
+          continue;
+        }
+        if (!rule.test(value)) continue;
+        if (rule.formatCode !== undefined) return { formatCode: rule.formatCode };
+        if (rule.stopIfTrue) return NO_CHANGE;
       }
-      if (!rule.test(value)) continue;
-      if (rule.formatCode !== undefined) return { formatCode: rule.formatCode };
-      if (rule.stopIfTrue) return NO_CHANGE;
-    }
-    return NO_CHANGE;
+      return NO_CHANGE;
+    },
   };
 };

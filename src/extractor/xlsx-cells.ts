@@ -12,7 +12,7 @@ import { isXsdTrue } from "../lib/ooxml-bool";
 import { externalLinkTarget } from "../lib/external-link-target";
 import { ReaderError } from "doc-ir";
 import { type OpcPackage, readOrFlag, findRelationshipOfKind } from "./ooxml/package";
-import { conditionalNumberFormatOf, dxfFormatCodesOf } from "./xlsx-conditional-formats";
+import { conditionalFormatsOf, dxfFormatCodesOf } from "./xlsx-conditional-formats";
 import { isDate1904Workbook, serialOfIsoDate } from "./xlsx-number-format";
 import {
   attributeOf,
@@ -570,13 +570,18 @@ const applyConditionalNumberFormats = (
   cells: Map<string, WorksheetCell>,
 ): CellAddress[] => {
   const unread: CellAddress[] = [];
-  const formatOf = conditionalNumberFormatOf(sheetXml, workbook.dxfFormatCodes ?? []);
-  if (formatOf === undefined) return unread;
+  let numericCount = 0;
+  for (const cell of cells.values()) if (cell.value.t === "n") numericCount++;
+  const formats = conditionalFormatsOf(sheetXml, workbook.dxfFormatCodes ?? [], numericCount);
+  if (formats.outcomeOf === undefined && formats.overBounds === undefined) return unread;
   for (const [reference, cell] of cells) {
     if (cell.value.t !== "n") continue;
     const address = parseCellReference(reference);
     if (!address) continue;
-    const outcome = formatOf(address.rowIndex, address.columnIndex, cell.value.v);
+    // Past the bounds: nothing evaluated, the cell keeps its own format and counts as unread.
+    const outcome = formats.outcomeOf
+      ? formats.outcomeOf(address.rowIndex, address.columnIndex, cell.value.v)
+      : { abstained: true as const };
     if (outcome.abstained) unread.push(address);
     if (outcome.formatCode !== undefined)
       cells.set(reference, { ...cell, formatCode: outcome.formatCode, isBuiltinNumFmt14: false });
