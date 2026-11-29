@@ -19,9 +19,10 @@ describe("third counter-review 29/11, defect 1 — parseXml never copies the nam
       for (let level = 9; level >= 0; level--) inner = `<cp:s${declarations(level)}>${inner}</cp:s>`;
       return `<cp:props xmlns:cp="urn:example:cover">${declaring ? inner : inner.replaceAll("xmlns:", "xmlnsx")}</cp:props>`;
     };
+    // Each sample parses three times, so the plain baseline stays far above the clock's grain on a fast machine too.
     const timed = (xml: string): number => {
       const started = performance.now();
-      parseXml(xml);
+      for (let run = 0; run < 3; run++) parseXml(xml);
       return performance.now() - started;
     };
     const declaringXml = tree(true);

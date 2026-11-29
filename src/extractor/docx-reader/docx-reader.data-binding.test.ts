@@ -222,12 +222,18 @@ describe("counter-review 29/11 (2), defect 1 — a namespace scope is never copi
       `<w:sdtPr ${W_NS}><w:dataBinding w:prefixMappings="xmlns:ns0='urn:example:cover'" w:xpath="/ns0:props${"/ns0:s".repeat(10)}/ns0:title" w:storeItemID="${ITEM_ID}"/><w:text/></w:sdtPr>`,
     );
     if (!sdtPr) throw new Error("fixture does not parse");
+    // Each sample resolves four times, so the plain baseline stays far above the clock's grain on a fast machine too.
+    const SAMPLE_RUNS = 4;
     const resolve = (root: ReturnType<typeof partOf>): { value: string | undefined; ms: number } => {
       const started = performance.now();
-      const resolver = createBindingResolver(new Map([["8A1B2C3D-0000-4000-8000-00000000ABCD", root]]), [
-        { "w:body": [{ "w:p": [{ "w:sdt": [sdtPr, { "w:sdtContent": [] }] }] }] },
-      ]);
-      return { value: resolver(sdtPr), ms: performance.now() - started };
+      let value: string | undefined;
+      for (let run = 0; run < SAMPLE_RUNS; run++) {
+        const resolver = createBindingResolver(new Map([["8A1B2C3D-0000-4000-8000-00000000ABCD", root]]), [
+          { "w:body": [{ "w:p": [{ "w:sdt": [sdtPr, { "w:sdtContent": [] }] }] }] },
+        ]);
+        value = resolver(sdtPr);
+      }
+      return { value, ms: performance.now() - started };
     };
     const declaring = partOf(true);
     const plain = partOf(false);
