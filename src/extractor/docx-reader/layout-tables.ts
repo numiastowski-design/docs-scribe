@@ -1,7 +1,8 @@
 /** A Word table that is only a page layout becomes a `columns` block.
  *  Decides: a one-row table of 2 or 3 cells, none merged, each cell either prose of at least LAYOUT_TABLE_MIN_WORDS
  *  words or a picture-only cell, one prose cell at least, is a layout; anything else keeps the table. The cells' blocks
- *  pass unchanged, left to right; a picture column picks a sidebar layout.
+ *  pass unchanged, left to right. No layout is named: a consumer deduces it from the cells (their number, a cell holding
+ *  only a picture).
  *  Why: some authors put two or three flows of prose side by side in a one-row table; published as a table the text is
  *  squeezed into cells. A label | value form stays a table: only a table keeps the pairs. An EMPTY cell (no word, no
  *  picture) is a spacer or a form box, so it keeps the table.
@@ -9,7 +10,7 @@
  *  by construction. `columnsBackToTables` undoes it for a block whose cells stopped qualifying once the images were
  *  resolved (a picture can be dropped).
  *  Limit: Word's column widths are not taken.
- *  NOT here: how `columns` is written (the publishing app's page writer), how the page is checked
+ *  NOT here: how a consumer lays `columns` out, how the page is checked
  *  (`conservation/structure-conservation.ts`).
  *  Called by: `docx-reader/index.ts`. */
 
@@ -58,24 +59,16 @@ const cellKind = (blocks: readonly IRBlock[]): CellKind => {
   return words === 0 && blocks.some((block) => block.kind === "image") ? "picture" : "other";
 };
 
-/** The `layout` of the kinds of the cells, or `undefined` when the table is not a layout table. */
-const layoutOf = (kinds: readonly CellKind[]): Columns["layout"] | undefined => {
-  if (kinds.includes("other") || !kinds.includes("prose")) return undefined;
-  const [first, second, last] = kinds;
-  if (kinds.length === 2) {
-    if (first === "picture") return "two_left_sidebar";
-    return second === "picture" ? "two_right_sidebar" : "two_equal";
-  }
-  return first === "picture" && last === "picture" ? "three_with_sidebars" : "three_equal";
-};
+/** Whether cells of these kinds make a layout table: prose or picture-only cells, one prose cell at least. */
+const isLayout = (kinds: readonly CellKind[]): boolean => !kinds.includes("other") && kinds.includes("prose");
 
 const asColumns = (table: Table): Columns | undefined => {
   if (table.rows.length !== 1) return undefined;
   const [row] = table.rows;
   if (row === undefined || (row.cells.length !== 2 && row.cells.length !== 3)) return undefined;
   if (row.cells.some((cell) => cell.colspan !== undefined || cell.rowspan !== undefined)) return undefined;
-  const layout = layoutOf(row.cells.map((cell) => cellKind(cell.blocks)));
-  return layout === undefined ? undefined : { kind: "columns", layout, cells: row.cells.map((cell) => cell.blocks) };
+  if (!isLayout(row.cells.map((cell) => cellKind(cell.blocks)))) return undefined;
+  return { kind: "columns", cells: row.cells.map((cell) => cell.blocks) };
 };
 
 /** The blocks with each qualifying top-level table replaced by its `columns`; every other block comes back as the same object. `neverConverted`: blocks
@@ -91,6 +84,6 @@ export const layoutTablesToColumns = (
 export const columnsBackToTables = (blocks: readonly IRBlock[]): IRBlock[] =>
   blocks.map((block) => {
     if (block.kind !== "columns") return block;
-    if (layoutOf(block.cells.map(cellKind)) !== undefined) return block;
+    if (isLayout(block.cells.map(cellKind))) return block;
     return { kind: "table", rows: [{ cells: block.cells.map((cellBlocks) => ({ blocks: cellBlocks })) }] };
   });

@@ -1,6 +1,6 @@
 /** Our number-format writer for spreadsheet cells: a stored number and its format code become the text a reader of the
- *  sheet sees, in the PAGE's language (`PageLanguage`, features/page-language.feature): English (`1,234.50`) or French
- *  (`1 234,50`, U+00A0 between thousands).
+ *  sheet sees, in the PAGE's language (`PageLanguage`, a BCP 47 tag folded by `labelLanguageOf`): French (`1 234,50`,
+ *  U+00A0 between thousands) for `fr`, English (`1,234.50`) for any other language.
  *  Decides which codes we write: « General », numbers (grouping, scaling, zero padding), percentages, dates and times,
  *  scientific, fractions, currency and locale brackets, condition brackets that select a section. A locale written in a
  *  code (`[$-40C]`) governs the WORDS only (month and day names), never the separators. Any other code answers
@@ -16,11 +16,12 @@ import { DAY_MS } from "../lib/clock";
 import { isXsdTrue } from "../lib/ooxml-bool";
 import { attributeOf, findChild, type XNode } from "./ooxml/xml";
 import type { PageLanguage } from "doc-ir";
+import { labelLanguageOf, type LabelLanguage } from "doc-ir/internal";
 
 type Token =
   | { readonly kind: "mask"; readonly text: string }
   /** A locale written in the code (`[$-40C]`): zero width, words only. */
-  | { readonly kind: "locale"; readonly words: PageLanguage }
+  | { readonly kind: "locale"; readonly words: LabelLanguage }
   | { readonly kind: "literal"; readonly text: string; readonly isBare?: true }
   | { readonly kind: "percent" }
   | { readonly kind: "date"; readonly text: string }
@@ -52,14 +53,14 @@ const FRENCH_PRIMARY_LANGUAGE = 0x0c;
 /** The language of the WORDS a locale written in a code asks for. `null`: a
  *  locale we do not read (the system date, an `x-` extension) — the whole
  *  code then answers `undefined`. Anything that is not French is English. */
-const readLocaleWords = (locale: string): PageLanguage | null => {
+const readLocaleWords = (locale: string): LabelLanguage | null => {
   if (/^[0-9A-Fa-f]+$/.test(locale)) {
     const languageId = parseInt(locale, 16);
     if (SYSTEM_LOCALE_IDS.has(languageId & 0xffff)) return null;
     return (languageId & 0x3ff) === FRENCH_PRIMARY_LANGUAGE ? "fr" : "en";
   }
   if (/^x(-|$)/i.test(locale)) return null;
-  return /^fr(-|$)/i.test(locale) ? "fr" : "en";
+  return labelLanguageOf(locale);
 };
 const ELAPSED = /^(h+|m+|s+)$/i;
 /** Most decimal places written (our bound): a mask asking for more answers `undefined` (the raw value) instead of
@@ -271,7 +272,7 @@ const dateOfDays = (days: number): Date | undefined => {
 
 /** The page language's separators (decided Q3, 30/09/2026: the French thousands separator is the NO-BREAK space U+00A0;
  *  its effect on Confluence search is not measured). */
-const SEPARATORS: Record<PageLanguage, { thousands: string; decimal: string }> = {
+const SEPARATORS: Record<LabelLanguage, { thousands: string; decimal: string }> = {
   en: { thousands: ",", decimal: "." },
   fr: { thousands: " ", decimal: "," },
 };
@@ -325,7 +326,7 @@ const countTrailingCommas = (mask: string): number => {
   return count;
 };
 
-const writeNumber = (value: number, signedMask: string, language: PageLanguage): string | undefined => {
+const writeNumber = (value: number, signedMask: string, language: LabelLanguage): string | undefined => {
   // THE SCALING COMMA (written 30/10/2026): we divide the value by 1000 for each comma AFTER the last digit placeholder. It
   // was REFUSED before, rightly: writing it as plain grouping published figures 1000× the displayed value. Only a run at the
   // very END of the mask scales: a comma anywhere else that is not followed by a digit placeholder stays unknown, and
@@ -377,7 +378,11 @@ const writeNumber = (value: number, signedMask: string, language: PageLanguage):
  *  where the code puts it, and digits beyond the placeholders pile up in the leftmost one (1234567 → « 1234 567 », not a
  *  regrouping). Decided 06/11/2026: the cell is written, no longer left as its raw value. Integer placeholders only; any
  *  other shape answers `undefined`. */
-const writeSplitIntegerMask = (tokens: readonly Token[], value: number, language: PageLanguage): string | undefined => {
+const writeSplitIntegerMask = (
+  tokens: readonly Token[],
+  value: number,
+  language: LabelLanguage,
+): string | undefined => {
   if (
     !tokens.every(
       (token) =>
@@ -413,7 +418,7 @@ const writeScientific = (
   value: number,
   mask: string,
   exponent: Extract<Token, { kind: "exponent" }>,
-  language: PageLanguage,
+  language: LabelLanguage,
 ): string | undefined => {
   if (!Number.isFinite(value)) return undefined; // same reason as in `writeNumber`: never « NaN » in a cell
   if (!/^[#0]+(\.0*)?$/.test(mask)) return undefined;
@@ -518,7 +523,7 @@ interface Names {
   readonly days: readonly string[];
   readonly daysShort: readonly string[];
 }
-const NAMES: Record<PageLanguage, Names> = {
+const NAMES: Record<LabelLanguage, Names> = {
   en: {
     months: [
       "January",
@@ -575,7 +580,7 @@ interface DateTimeContext {
   /** Present exactly when a token asks for a date part. */
   readonly date: Date | undefined;
   readonly names: Names;
-  readonly language: PageLanguage;
+  readonly language: LabelLanguage;
 }
 
 /** The value split into days and clock parts, once for all its tokens. With
@@ -592,7 +597,7 @@ const dateTimeContextOf = (
   value: number,
   date1904: boolean,
   names: Names,
-  language: PageLanguage,
+  language: LabelLanguage,
 ): DateTimeContext | undefined => {
   const serial = date1904 ? value + 1462 : value;
   const hasTime = tokens.some((token) => TIME_KINDS.has(token.kind));
@@ -703,7 +708,7 @@ const writeDateTime = (
   tokens: readonly Token[],
   value: number,
   date1904: boolean,
-  language: PageLanguage,
+  language: LabelLanguage,
 ): string | undefined => {
   if (value < 0) return undefined;
   // The words follow a locale written in the code, else the page language.
@@ -733,8 +738,9 @@ const normalizeExponent = (text: string): string =>
 /** « General » for a number: at most 11 characters (12 with a minus sign), trailing zeros trimmed, scientific notation
  *  past that width (`String(v)` would publish 0.30000000000000004 and 1e+21). Ported from SheetJS SSF's
  *  `SSF_general_num` (Apache-2.0): 1/3 gives 0.333333333, 123456789012 gives 1.23457E+11. */
-export const formatGeneralNumber = (value: number, language: PageLanguage = "en"): string => {
+export const formatGeneralNumber = (value: number, pageLanguage: PageLanguage = "en"): string => {
   const written = writeGeneralDigits(value);
+  const language = labelLanguageOf(pageLanguage);
   return language === "en" ? written : written.replace(".", SEPARATORS[language].decimal);
 };
 const writeGeneralDigits = (value: number): string => {
@@ -833,8 +839,8 @@ const selectSection = (sections: readonly string[], value: number): number => {
 const BUILTIN_FORMAT_14_SHORT_DATE = "m/d/yy";
 /** The French short date of id 14, `dd/mm/yyyy` in a code. */
 const BUILTIN_FORMAT_14_SHORT_DATE_FR = "dd/mm/yyyy";
-export const selectBuiltinNumFmt14 = (language: PageLanguage): string =>
-  language === "fr" ? BUILTIN_FORMAT_14_SHORT_DATE_FR : BUILTIN_FORMAT_14_SHORT_DATE;
+export const selectBuiltinNumFmt14 = (pageLanguage: PageLanguage): string =>
+  labelLanguageOf(pageLanguage) === "fr" ? BUILTIN_FORMAT_14_SHORT_DATE_FR : BUILTIN_FORMAT_14_SHORT_DATE;
 
 /** A code read once: its NUMBER sections — a trailing « @ » section of a two- or three-section code is the TEXT section,
  *  dropped, so `0.00;@` writes a negative with section 0 — and, per section, its colour-stripped text and tokens,
@@ -875,7 +881,7 @@ const parseSections = (code: string): ParsedCode | undefined => {
 };
 
 /** The long date of each page language, what `[$-F800]` stands for (« Wednesday, March 15, 2023 », « mercredi 15 mars 2023 »). */
-const LONG_DATE: Record<PageLanguage, string> = { en: "dddd, mmmm d, yyyy", fr: "dddd d mmmm yyyy" };
+const LONG_DATE: Record<LabelLanguage, string> = { en: "dddd, mmmm d, yyyy", fr: "dddd d mmmm yyyy" };
 
 /** The cell's display text, or `undefined` when the code is outside what
  *  we write (caller falls back to the raw value). */
@@ -883,8 +889,9 @@ export function formatNumberCell(
   value: number,
   code: string | undefined,
   date1904: boolean,
-  language: PageLanguage = "en",
+  pageLanguage: PageLanguage = "en",
 ): string | undefined {
+  const language = labelLanguageOf(pageLanguage);
   // A number under the text format « @ » is written as General.
   if (code === undefined || code === "General" || code === "@") return formatGeneralNumber(value, language);
   const parsed = parseCode(code);
@@ -1048,7 +1055,7 @@ const writeTokens = (
   value: number,
   signed: number,
   date1904: boolean,
-  language: PageLanguage,
+  language: LabelLanguage,
 ): string | undefined => {
   if (tokens.every((token) => token.kind === "locale")) return undefined;
   if (tokens.some((token) => token.kind === "date" || TIME_KINDS.has(token.kind)))

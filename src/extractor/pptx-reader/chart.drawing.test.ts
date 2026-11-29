@@ -1,4 +1,4 @@
-/** Which native charts get a DRAWING (the Forge macro) and with which numbers: the type of the ONE
+/** Which native charts get a DRAWING and with which numbers: the type of the ONE
  *  plot group (ECMA-376 Part 1 §21.2.2: `c:barChart` + `c:barDir` §21.2.2.17 + `c:grouping` §21.2.2.76, `c:lineChart`, `c:pieChart`,
  *  `c:doughnutChart`), and per series the numbers as the table shows them (`81%` gives 81). A chart with no faithful component gets no drawing. */
 import { describe, expect, it } from "vitest";
@@ -29,7 +29,7 @@ const read = async (xml: string) => {
 };
 
 describe("the drawing of a chart read", () => {
-  it("a vertical clustered bar chart is `bar`, with the series numbers per row", async () => {
+  it("a vertical clustered bar chart is drawn with the series numbers per row", async () => {
     const r = await read(
       chartXml(
         group(
@@ -40,7 +40,9 @@ describe("the drawing of a chart read", () => {
       ),
     );
     expect(r.drawing).toEqual({
-      type: "bar",
+      plot: "bar",
+      barDirection: "col",
+      grouping: "clustered",
       values: [
         [3, 5.5],
         [1, null],
@@ -49,13 +51,43 @@ describe("the drawing of a chart read", () => {
   });
 
   it.each([
-    ['<c:barDir val="bar"/><c:grouping val="clustered"/>', "hBar"],
-    ['<c:barDir val="col"/><c:grouping val="stacked"/>', "stackBar"],
-    ['<c:barDir val="bar"/><c:grouping val="stacked"/>', "hStackBar"],
-    ["", "bar"],
-  ])("bar chart header %s is `%s`", async (inner, type) => {
+    [
+      "barChart",
+      '<c:barDir val="col"/><c:grouping val="clustered"/>',
+      { plot: "bar", barDirection: "col", grouping: "clustered" },
+    ],
+    [
+      "barChart",
+      '<c:barDir val="col"/><c:grouping val="stacked"/>',
+      { plot: "bar", barDirection: "col", grouping: "stacked" },
+    ],
+    [
+      "barChart",
+      '<c:barDir val="bar"/><c:grouping val="clustered"/>',
+      { plot: "bar", barDirection: "bar", grouping: "clustered" },
+    ],
+    [
+      "barChart",
+      '<c:barDir val="bar"/><c:grouping val="stacked"/>',
+      { plot: "bar", barDirection: "bar", grouping: "stacked" },
+    ],
+    ["lineChart", '<c:grouping val="standard"/>', { plot: "line", grouping: "standard" }],
+    ["pieChart", "", { plot: "pie" }],
+    ["doughnutChart", "", { plot: "doughnut" }],
+  ])("a %s with header %s is drawn as %o", async (tag, inner, kind) => {
+    const r = await read(chartXml(group(tag, inner, series("S", ["1", "2"]))));
+    expect(r.drawing).toEqual({ ...kind, values: [[1, 2]] });
+  });
+
+  // ECMA-376 Part 1 §21.2.2.17 and §21.2.2.76: an absent `c:barDir` is `col`, an absent `c:grouping` is `clustered`; a bar group
+  // written `standard` draws its bars side by side, as `clustered` does.
+  it.each([
+    ["", "col"],
+    ['<c:grouping val="standard"/>', "col"],
+    ['<c:barDir val="bar"/><c:grouping val="standard"/>', "bar"],
+  ])("a bar chart with header %s folds to clustered %s bars", async (inner, barDirection) => {
     const r = await read(chartXml(group("barChart", inner, series("S", ["1", "2"]))));
-    expect(r.drawing?.type).toBe(type);
+    expect(r.drawing).toEqual({ plot: "bar", barDirection, grouping: "clustered", values: [[1, 2]] });
   });
 
   it("a 100%-stacked bar chart has no drawing (absolute bars would be another chart)", async () => {
@@ -65,18 +97,16 @@ describe("the drawing of a chart read", () => {
     expect(r.drawing).toBeUndefined();
   });
 
-  it("a line chart is `line` when standard, none when stacked", async () => {
-    expect(
-      (await read(chartXml(group("lineChart", '<c:grouping val="standard"/>', series("S", ["1", "2"]))))).drawing?.type,
-    ).toBe("line");
+  it("a stacked line chart has no drawing", async () => {
     expect(
       (await read(chartXml(group("lineChart", '<c:grouping val="stacked"/>', series("S", ["1", "2"]))))).drawing,
     ).toBeUndefined();
   });
 
-  it("a pie with one series is `pie`, a doughnut `donut`; two series give none", async () => {
-    expect((await read(chartXml(group("pieChart", "", series("S", ["1", "2"]))))).drawing?.type).toBe("pie");
-    expect((await read(chartXml(group("doughnutChart", "", series("S", ["1", "2"]))))).drawing?.type).toBe("donut");
+  it("a pie or a doughnut with two series has no drawing", async () => {
+    expect(
+      (await read(chartXml(group("doughnutChart", "", series("S", ["1", "2"]) + series("T", ["1", "2"]))))).drawing,
+    ).toBeUndefined();
     expect(
       (await read(chartXml(group("pieChart", "", series("S", ["1", "2"]) + series("T", ["1", "2"]))))).drawing,
     ).toBeUndefined();
@@ -166,7 +196,13 @@ describe("the drawing of a chart read", () => {
     "a category axis (`c:%s`) running `maxMin` gives a drawing whose categories are reversed; the values stay in table order",
     async (tag) => {
       const r = await read(chartXml(bars, axis(tag, "maxMin"), axis("valAx", undefined)));
-      expect(r.drawing).toEqual({ type: "hBar", values: [[1, 2]], categoriesReversed: true });
+      expect(r.drawing).toEqual({
+        plot: "bar",
+        barDirection: "bar",
+        grouping: "clustered",
+        values: [[1, 2]],
+        categoriesReversed: true,
+      });
     },
   );
 
@@ -178,12 +214,12 @@ describe("the drawing of a chart read", () => {
     "a category axis with %s is not reversed (a reversed VALUE axis says nothing of the categories)",
     async (_label, axes) => {
       const r = await read(chartXml(bars, axes));
-      expect(r.drawing).toEqual({ type: "hBar", values: [[1, 2]] });
+      expect(r.drawing).toEqual({ plot: "bar", barDirection: "bar", grouping: "clustered", values: [[1, 2]] });
     },
   );
 
   it("a pie has no category axis: never reversed, even next to a stray reversed axis", async () => {
     const r = await read(chartXml(group("pieChart", "", series("S", ["1", "2"])), axis("catAx", "maxMin")));
-    expect(r.drawing).toEqual({ type: "pie", values: [[1, 2]] });
+    expect(r.drawing).toEqual({ plot: "pie", values: [[1, 2]] });
   });
 });

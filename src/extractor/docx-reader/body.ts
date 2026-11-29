@@ -754,8 +754,8 @@ const hyperlinkPieces = (link: XNode, ctx: ReadContext, scope: InlineScope): Pie
   // An external target travels RAW since the arbitrage of 28/09/2026 — the
   // scheme guard is the renderer's (`lib/link-schemes.ts#PUBLISHED_SCHEME`), so a
   // hostile target now dies at the door instead of falling back to the
-  // bookmark (edge change, chosen). Only OUR internal forms are refused
-  // here: that is provenance, which the door cannot know.
+  // bookmark (edge change, chosen). Only the anchor form the library mints
+  // (`#name`) is refused here: that is provenance, which the door cannot know.
   const bookmark = attributeOf(link, "w:anchor");
   const external = externalLinkTarget(relationship);
   const href = external ?? (bookmark !== undefined && ctx.anchors.targeted.has(bookmark) ? `#${bookmark}` : undefined);

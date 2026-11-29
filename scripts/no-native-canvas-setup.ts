@@ -5,7 +5,7 @@
 import { createRequire } from "node:module";
 
 type Resolve = ((request: string, ...rest: unknown[]) => string) & { [HIDDEN]?: true };
-const HIDDEN = Symbol.for("d2c.no-native-canvas");
+const HIDDEN = Symbol.for("no-native-canvas");
 const Module = createRequire(import.meta.url)("node:module") as { _resolveFilename: Resolve };
 const resolve = Module._resolveFilename;
 

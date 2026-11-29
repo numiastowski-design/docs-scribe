@@ -1183,10 +1183,9 @@ describe("review 27/09 finding 5, centralized 28/09 — the reader hands hrefs R
     );
   });
 
-  it("an external target spelling one of OUR internal forms (drive:, #) is never trusted from a file: text, no link", async () => {
-    // `#name` is minted from a bookmark, `drive:` by normalize-links from an
-    // http Drive URL — a file DECLARING either would reach the renderer's
-    // internal handling with a provenance it never had.
+  it("an external target spelling the anchor form (#) is never trusted from a file; a drive: target is an ordinary href", async () => {
+    // `#name` is minted from a bookmark: a file DECLARING it would claim a provenance it never had. The library reserves
+    // no other form: a consumer that rewrites hrefs into a `drive:` form guards that form itself.
     const body =
       '<w:p><w:hyperlink r:id="rIdV"><w:r><w:t>fake-drive</w:t></w:r></w:hyperlink></w:p>' +
       '<w:p><w:hyperlink r:id="rIdA"><w:r><w:t>fake-anchor</w:t></w:r></w:hyperlink></w:p>';
@@ -1195,7 +1194,10 @@ describe("review 27/09 finding 5, centralized 28/09 — the reader hands hrefs R
       ["rIdA", "hyperlink", "#note-1", true],
     ];
     const { doc } = await readDocx(await synthetic({ body, rels }));
-    expect(doc.blocks).toEqual([para("fake-drive"), para("fake-anchor")]);
+    expect(doc.blocks).toEqual([
+      { kind: "paragraph", inlines: [{ text: "fake-drive", href: "drive:1234567890" }] },
+      para("fake-anchor"),
+    ]);
   });
 });
 

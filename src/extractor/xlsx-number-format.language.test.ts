@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { formatGeneralNumber, formatNumberCell } from "./xlsx-number-format";
+import { formatGeneralNumber, formatNumberCell, selectBuiltinNumFmt14 } from "./xlsx-number-format";
 
 const NBSP = " ";
 
@@ -48,6 +48,16 @@ describe("formatNumberCell — the design's §3 table, English page and French p
   it("built-in id 14 is read as the page language's short date (the caller passes the code)", () => {
     expect(formatNumberCell(46053, "m/d/yy", false, "en")).toBe("1/31/26");
     expect(formatNumberCell(46053, "dd/mm/yyyy", false, "fr")).toBe("31/01/2026");
+  });
+
+  it("a page language written as a full BCP 47 tag folds by its primary subtag: fr-FR and fr-CA are French, en-GB and de-DE English", () => {
+    // Failure value: the English separators for fr-FR.
+    expect(formatNumberCell(1234.5, "#,##0.00", false, "fr-FR")).toBe(`1${NBSP}234,50`);
+    expect(formatNumberCell(45000, "dddd d mmmm yyyy", false, "fr-CA")).toBe("mercredi 15 mars 2023");
+    expect(formatGeneralNumber(0.5, "fr-FR")).toBe("0,5");
+    expect(selectBuiltinNumFmt14("fr-FR")).toBe(selectBuiltinNumFmt14("fr"));
+    expect(formatNumberCell(1234.5, "#,##0.00", false, "en-GB")).toBe("1,234.50");
+    expect(formatNumberCell(1234.5, "#,##0.00", false, "de-DE")).toBe("1,234.50");
   });
 
   it("the language defaults to English when omitted", () => {

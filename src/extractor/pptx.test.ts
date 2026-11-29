@@ -90,7 +90,7 @@ describe("extractPptx — fixtures/pptx/03 (a chart, notes, two pictures)", () =
           ["T1 2026", "2,276"],
         ],
       },
-      drawing: { type: "bar", values: [[1840, 1955, 2100, 2276]] },
+      drawing: { plot: "bar", barDirection: "col", grouping: "clustered", values: [[1840, 1955, 2100, 2276]] },
     });
   });
 

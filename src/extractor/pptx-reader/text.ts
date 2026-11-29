@@ -136,9 +136,9 @@ const marksOf = (rPr: XNode | undefined): InlineMark[] => {
 /** An external target, RAW since the arbitrage of 28/09/2026 — the scheme
  *  guard is the renderer's (`lib/link-schemes.ts#PUBLISHED_SCHEME`). Refused here:
  *  an action (`ppaction://`, a jump to a slide or to the next one), an
- *  internal part, and OUR internal href forms a file cannot legitimately
- *  declare (`lib/ir.ts#INTERNAL_HREF_FORM` — provenance, which the door
- *  cannot know). */
+ *  internal part, and the anchor form the library mints, which a file cannot
+ *  legitimately declare (`doc-ir/internal#RESERVED_HREF_FORM` — provenance,
+ *  which the door cannot know). */
 const hrefOf = (rPr: XNode | undefined, relationships: ReadonlyMap<string, Relationship>): string | undefined => {
   const hlinkClick = rPr ? findChild(rPr, "a:hlinkClick") : undefined;
   if (!hlinkClick) return undefined;

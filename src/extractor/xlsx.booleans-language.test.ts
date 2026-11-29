@@ -106,7 +106,7 @@ const textsOf = (node: unknown, out: string[] = []): string[] => {
   }
   return out;
 };
-const published = async (bytes: Uint8Array, lang: "fr" | "en"): Promise<string[]> =>
+const published = async (bytes: Uint8Array, lang: string): Promise<string[]> =>
   textsOf((await extractXlsx(bytes, lang)).doc.blocks);
 
 describe("xlsx booleans follow the document's language", () => {
@@ -128,5 +128,14 @@ describe("xlsx booleans follow the document's language", () => {
   it("a language we do not detect (German): the page language decides", async () => {
     expect(await published(await build({ texts: GERMAN_TEXTS }), "fr")).toContain("VRAI");
     expect(await published(await build({ texts: GERMAN_TEXTS }), "en")).toContain("TRUE");
+  });
+
+  // The page language is a BCP 47 tag (doc-ir 0.4.0), folded by its primary subtag, case ignored: French for `fr`, English else.
+  it("a page language written as a full tag folds by its primary subtag (fr-FR, FR-ca: French; de-DE: English)", async () => {
+    const german = await build({ texts: GERMAN_TEXTS });
+    // Failure value: "TRUE" for fr-FR, as for any language that is not exactly "fr".
+    expect(await published(german, "fr-FR")).toContain("VRAI");
+    expect(await published(german, "FR-ca")).toContain("VRAI");
+    expect(await published(german, "de-DE")).toContain("TRUE");
   });
 });

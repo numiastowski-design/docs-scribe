@@ -71,22 +71,24 @@ const kindsOf = (blocks: readonly IRBlock[], kind: IRBlock["kind"]): number =>
 const TWO_PROSE = (): string[] => [cell(words(12, "left")), cell(words(14, "right"))];
 
 describe("the reader converts a layout table of the BODY", () => {
-  it("a body-level one-row table of two prose cells is a `columns` block (two_equal), no table left", async () => {
+  it("a body-level one-row table of two prose cells is a `columns` block of two cells, no table left", async () => {
     const { doc } = await readDocx(await build(para("Intro") + tbl(TWO_PROSE()) + para("Outro")));
     // Failure value: one `table`, no `columns`.
     expect(kindsOf(doc.blocks, "columns")).toBe(1);
     expect(kindsOf(doc.blocks, "table")).toBe(0);
     const columns = doc.blocks.find((b) => b.kind === "columns");
-    expect(columns).toMatchObject({ kind: "columns", layout: "two_equal" });
+    expect(Object.keys(columns ?? {}).sort()).toEqual(["cells", "kind"]);
+    expect((columns as Extract<IRBlock, { kind: "columns" }>).cells).toHaveLength(2);
     expect(JSON.stringify((columns as Extract<IRBlock, { kind: "columns" }>).cells[0])).toContain("lefta0");
     expect(JSON.stringify((columns as Extract<IRBlock, { kind: "columns" }>).cells[1])).toContain("righta0");
   });
 
-  it("three prose cells: three_equal", async () => {
+  it("three prose cells: three columns", async () => {
     const { doc } = await readDocx(
       await build(tbl([cell(words(10, "a")), cell(words(10, "b")), cell(words(10, "c"))])),
     );
-    expect(doc.blocks.find((b) => b.kind === "columns")).toMatchObject({ layout: "three_equal" });
+    const columns = doc.blocks.find((b) => b.kind === "columns");
+    expect((columns as Extract<IRBlock, { kind: "columns" }>).cells).toHaveLength(3);
   });
 
   it("a form (label | value) stays a table", async () => {
