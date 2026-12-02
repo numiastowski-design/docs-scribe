@@ -8,9 +8,9 @@
  *  (`extractor/image-reduction.ts`).
  *  Called by: `extractor/image-reduction.ts`, `jpeg/encode.test.ts`, `jpeg/decode.test.ts`. */
 
-import { decodeJpeg, type RawComponents } from "jpeg-skryba";
+import { decodeJpeg, JpegNotHandledError, type RawComponents } from "jpeg-skryba";
 
-/** The two guards the callers give, in jpeg-js's units: they are handed to the decoder as they are. */
+/** The two guards the callers give, in the decoder's units (megapixels of 10^6, MiB): handed to it as they are. */
 export interface JpegDecodeGuard {
   /** Largest width × height, in millions of pixels (10^6). */
   readonly maxResolutionInMP: number;
@@ -92,5 +92,9 @@ export const decodeJpegRgba = (bytes: Uint8Array, guard: JpegDecodeGuard): Decod
     throw new Error("decodeJpegRgba: guards must be finite numbers >= 0");
   }
   const raw = decodeJpeg(bytes, { maxResolutionInMP, maxMemoryUsageInMB });
+  // The decoder reads 1 to 4 components; the conversion knows grey, three and four. Two components have no colour
+  // reading here: refused, as this package's own decoder refused them before 0.10.0.
+  if (raw.numComponents !== 1 && raw.numComponents !== 3 && raw.numComponents !== 4)
+    throw new JpegNotHandledError("component-count");
   return { width: raw.width, height: raw.height, data: toRgba(raw) };
 };

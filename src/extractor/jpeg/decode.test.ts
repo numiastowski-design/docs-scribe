@@ -264,6 +264,23 @@ describe("the decoder's refusals reach the caller", () => {
     expect(refusal(() => decodeJpegRgba(bytes, GUARD))).toBe("JpegDataError: resolution-limit");
   });
 
+  // Review of 02/12/2026: the decoder reads 1 to 4 components, and the conversion knows 1, 3 and 4. A two-component
+  // picture fell into the four-component branch (reading the next pixel's samples, past the buffer on the last one) and
+  // a garbage picture came back. Our decoder refused it before 0.10.0, and so does this conversion again.
+  it("🔴 a two-component JPEG is refused, never converted as if it were CMYK", () => {
+    const bytes = dcOnlyJpeg({
+      width: 8,
+      height: 8,
+      components: [
+        [1, 1, 1],
+        [2, 1, 1],
+      ],
+      dc: pattern,
+    });
+    expect(decodeJpeg(bytes).numComponents).toBe(2);
+    expect(refusal(() => decodeJpegRgba(bytes, GUARD))).toBe("JpegNotHandledError: component-count");
+  });
+
   it("an image over the memory guard; under 256 MB a 12 MP colour JPEG passes", () => {
     const bytes = dcOnlyJpeg({ width: 4000, height: 3000, components: rgbComponents, dc: () => 0 });
     expect(decodeJpegRgba(bytes, GUARD).data.length).toBe(4000 * 3000 * 4);

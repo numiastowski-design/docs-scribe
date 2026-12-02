@@ -548,7 +548,8 @@ export const encodeJpegRgba = (image: RgbaImage, quality: number, options: Encod
         const r = data[p]!;
         const g = data[p + 1]!;
         const b = data[p + 2]!;
-        // Fixed-point RGB → YCbCr (16 fractional bits): the equations of T.871 §7, with its rounding.
+        // Fixed-point RGB → YCbCr (16 fractional bits): the constants of T.871 §7, with libjpeg-turbo's rounding (`jccolor.c`:
+        // ONE_HALF on luma, ONE_HALF - 1 on chroma).
         yFull[pos] = ((19595 * r + 38470 * g + 7471 * b + 0x8000) >> 16) - 128;
         cbFull[pos] = ((-11059 * r - 21709 * g + 32768 * b + 0x807fff) >> 16) - 128;
         crFull[pos] = ((32768 * r + 0x807fff - 27439 * g - 5329 * b) >> 16) - 128;
