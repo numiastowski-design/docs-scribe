@@ -82,15 +82,18 @@ These formats are archives of XML, so refusing a bomb is part of reading them, n
 No DTD is ever read, so entity expansion cannot happen, and an archive is judged on its **declared**
 sizes before a byte is inflated.
 
-```js
+```ts
 import { assertZipDeclaredSizesSafe } from "docs-scribe";
+import type { ReaderError } from "docs-scribe/light";
 
 assertZipDeclaredSizesSafe(bytes); // throws on a declared-size bomb or on overlapping entries
+
+const isRefusal = (error: unknown): error is ReaderError => error instanceof Error && error.name === "ReaderError";
 
 try {
   await extractDocx(bytes);
 } catch (error) {
-  if (error instanceof Error && error.name === "ReaderError") error.code; // "FILE_UNSAFE", "EXTRACT_FAILED"…
+  if (isRefusal(error)) error.code; // "FILE_UNSAFE", "EXTRACT_FAILED"…
 }
 ```
 
