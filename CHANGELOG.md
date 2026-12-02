@@ -6,7 +6,7 @@ All notable changes to `docs-scribe` are written here. The format follows
 version may break the published surface, and a patch never does. Dates are the publication dates on
 the npm registry (UTC).
 
-## Unreleased
+## [0.12.0] - 2026-12-02
 
 The published surface is unchanged. Every JPEG this package re-encodes (a reduced or a cropped picture) gets new
 bytes: libjpeg-turbo's encoder's.
@@ -287,6 +287,7 @@ release.
 
 [Unreleased]: https://github.com/numiastowski-design/docs-scribe
 
+[0.12.0]: https://www.npmjs.com/package/docs-scribe/v/0.12.0
 [0.11.0]: https://www.npmjs.com/package/docs-scribe/v/0.11.0
 [0.10.0]: https://www.npmjs.com/package/docs-scribe/v/0.10.0
 [0.9.1]: https://www.npmjs.com/package/docs-scribe/v/0.9.1
