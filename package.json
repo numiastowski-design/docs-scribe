@@ -76,8 +76,8 @@
     "LICENSE"
   ],
   "dependencies": {
-    "doc-ir": "0.4.0",
-    "jpeg-skryba": "0.3.0",
+    "doc-ir": "0.4.1",
+    "jpeg-skryba": "0.4.0",
     "parse5": "^8.1.1"
   },
   "devDependencies": {
