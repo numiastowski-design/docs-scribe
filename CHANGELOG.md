@@ -6,7 +6,7 @@ All notable changes to `docs-scribe` are written here. The format follows
 version may break the published surface, and a patch never does. Dates are the publication dates on
 the npm registry (UTC).
 
-## [Unreleased]
+## [0.10.0] - 2026-12-02
 
 ### Changed
 
@@ -239,6 +239,7 @@ release.
 
 [Unreleased]: https://github.com/numiastowski-design/docs-scribe
 
+[0.10.0]: https://www.npmjs.com/package/docs-scribe/v/0.10.0
 [0.9.1]: https://www.npmjs.com/package/docs-scribe/v/0.9.1
 [0.9.0]: https://www.npmjs.com/package/docs-scribe/v/0.9.0
 [0.8.0]: https://www.npmjs.com/package/docs-scribe/v/0.8.0
