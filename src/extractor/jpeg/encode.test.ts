@@ -2,7 +2,6 @@ import { decode as decodeJpegJs } from "jpeg-js";
 import { describe, expect, it, vi } from "vitest";
 
 import { decodeJpegRgba } from "./decode";
-import { buildHuffmanTable } from "./huffman";
 import { encodeJpegRgba, optimalHuffmanSpec, type RgbaImage } from "./encode";
 import { fixtureJpegs, rgbaDistance } from "./jpeg-fixtures.test.support";
 
@@ -25,9 +24,11 @@ const MAE_FIXTURE = 6.5;
 const OLD_444_TOTAL = 1_875_156;
 /** Same fixtures, decoded then re-encoded at 80: example tables against per-image tables (on 74 pictures, 06/10 and 29/10/2026:
  *  4 918 457 and 4 695 451, 4.5 % fewer; libjpeg's optimize_coding gains 3 to 6 % on photographs). Re-measured on the public documents (25/11/2026) (31
- *  pictures). These totals COUNT the corpus, they judge nothing: a fixture dropped in the tree moves them. */
-const FIXED_TABLES_TOTAL = 1_586_936;
-const OPTIMIZED_TOTAL = 1_497_735;
+ *  pictures). These totals COUNT the corpus, they judge nothing: a fixture dropped in the tree moves them. 02/12/2026: the
+ *  decoding became jpeg-skryba's (libjpeg's rendering), the decoded pixels moved by at most 3 levels, the totals by +624
+ *  and +224 bytes (1 586 936 and 1 497 735 before). */
+const FIXED_TABLES_TOTAL = 1_587_560;
+const OPTIMIZED_TOTAL = 1_497_959;
 
 /** Deterministic pseudo-random bytes (an LCG), like the repository's tests. */
 const noise = (length: number, seed = 1): Uint8Array => {
@@ -241,6 +242,23 @@ const expectSamePixels = (image: RgbaImage, quality: number, label: string): voi
   expect(Buffer.compare(theirDecode(optimized).data, theirDecode(fixed).data), `${label}: jpeg-js`).toBe(0);
 };
 
+/** What makes a DHT table unusable to a decoder (T.81 C.2, code generation): counts that disagree with the values, a code
+ *  that does not fit its length, or the all-1 code of a length, which T.81 F.1.2.1.3 reserves. `undefined` when usable. */
+const huffmanProblem = (spec: { counts: ArrayLike<number>; values: ArrayLike<number> }): string | undefined => {
+  const counts = Array.from(spec.counts);
+  if (counts.length !== 16) return "not 16 counts";
+  if (counts.reduce((sum, count) => sum + count, 0) !== spec.values.length) return "counts disagree with the values";
+  let code = 0;
+  for (let size = 1; size <= 16; size++) {
+    for (let index = 0; index < counts[size - 1]!; index++) {
+      if (code >= (1 << size) - 1) return `the all-1 code or longer at length ${size}`;
+      code++;
+    }
+    code <<= 1;
+  }
+  return undefined;
+};
+
 describe("encodeJpegRgba — per-image Huffman tables (T.81 annex K.2, libjpeg optimize_coding)", () => {
   it("writes DHT tables that differ from K.3 to K.6 on a real picture, none over 16 bits, none with the all-1 code", async () => {
     const [first] = await fixtureJpegs();
@@ -249,8 +267,7 @@ describe("encodeJpegRgba — per-image Huffman tables (T.81 annex K.2, libjpeg o
     const fixed = dhtTables(fixedTables(image, 80));
     expect(optimized.map((t) => t.id)).toEqual([0x00, 0x10, 0x01, 0x11]);
     for (const [i, table] of optimized.entries()) {
-      // buildHuffmanTable refuses an all-1 code and a table whose counts disagree with its values.
-      expect(() => buildHuffmanTable(table), `table ${table.id}`).not.toThrow();
+      expect(huffmanProblem(table), `table ${table.id}`).toBeUndefined();
       expect(table.counts.length).toBe(16);
       expect(table.values.length, `table ${table.id}`).toBeGreaterThan(0);
       expect(Array.from(table.counts), `table ${table.id} is K.${3 + i}`).not.toEqual(Array.from(fixed[i]!.counts));
@@ -272,7 +289,7 @@ describe("encodeJpegRgba — per-image Huffman tables (T.81 annex K.2, libjpeg o
     expect(spec.counts.length).toBe(16);
     expect(spec.values.length).toBe(40);
     expect(new Set(spec.values)).toEqual(new Set(Array.from({ length: 40 }, (_, i) => i)));
-    expect(() => buildHuffmanTable(spec)).not.toThrow();
+    expect(huffmanProblem(spec)).toBeUndefined();
     // Value k of the list has the code size of the first length whose cumulative count exceeds k; the most frequent symbol is never longer than the rarest.
     const sizeOf = (symbol: number): number => {
       let k = Array.from(spec.values).indexOf(symbol);
@@ -293,8 +310,10 @@ describe("encodeJpegRgba — per-image Huffman tables (T.81 annex K.2, libjpeg o
     const single = optimalHuffmanSpec(one);
     expect(Array.from(single.values)).toEqual([7]);
     expect(Array.from(single.counts)).toEqual([1, ...new Array<number>(15).fill(0)]);
-    expect(() => buildHuffmanTable(single)).not.toThrow();
-    expect(() => buildHuffmanTable(optimalHuffmanSpec(new Array<number>(256).fill(0)))).not.toThrow();
+    expect(huffmanProblem(single)).toBeUndefined();
+    expect(huffmanProblem(optimalHuffmanSpec(new Array<number>(256).fill(0)))).toBeUndefined();
+    // The check itself sees a bad table: two codes of length 1 leave no room (the second is the all-1 code).
+    expect(huffmanProblem({ counts: [2, ...new Array<number>(15).fill(0)], values: [1, 2] })).toBeDefined();
   });
 
   it("reads back to the same pixels as the fixed-table output (tolerance 0), in our decoder and in jpeg-js, on tiny, flat and noisy pictures", () => {

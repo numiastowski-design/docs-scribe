@@ -39,8 +39,9 @@ const REDUCED_JPEG_QUALITY = 80;
  *  against memory, not a separation of two populations. */
 export const MAX_DECODED_MP = 12;
 
-/** The JPEG decoder's memory guard (`jpeg/decode.ts`, jpeg-js's until 06/10/2026), which counts what it allocates
- *  while decoding (coefficients, planes, output), several times the RGBA size.
+/** The JPEG decoder's memory guard (`jpeg-skryba`, through `jpeg/decode.ts`; jpeg-js's until 06/10/2026, our own decoder
+ *  until 02/12/2026), which counts what the decoder allocates (coefficients of a progressive picture, its ring of lines,
+ *  the components it returns); the RGBA turned from them comes on top.
  *  Valeur de départ à calibrer: the crop test "a JPEG as large as the
  *  largest real picture" pins that a 2 500 × 1 668 colour JPEG passes
  *  under it. Shared with `pptx-reader/picture.ts` (one definition). */

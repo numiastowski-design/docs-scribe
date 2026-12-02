@@ -6,6 +6,19 @@ All notable changes to `docs-scribe` are written here. The format follows
 version may break the published surface, and a patch never does. Dates are the publication dates on
 the npm registry (UTC).
 
+## [Unreleased]
+
+### Changed
+
+- The JPEG decoding is the `jpeg-skryba` dependency (0.3.0), no longer a decoder of this package: about 3 000 lines
+  fewer, one decoder kept for the PDF and the Office readers. Pictures are rendered as libjpeg-turbo renders them
+  (accurate integer inverse DCT, fancy upsampling): on the 31 JPEGs of the public fixtures, the decoded pixels moved by
+  at most 3 levels of 255 (mean 0.15 at worst), no refusal changed. The decoder bounds the work of progressive scans
+  (`work-limit`), as this package's did.
+- Three components with an Adobe APP14 transform 0 are read as RGB, as libjpeg reads them; they were refused (two
+  readings disagreed).
+- The conversion of the decoded components to RGBA stays here, with jpeg-js's colour formulas; the encoder is unchanged.
+
 ## [0.9.1] - 2026-12-02
 
 Documentation only: no change to the code or the published surface.

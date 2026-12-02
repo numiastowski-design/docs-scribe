@@ -11,7 +11,6 @@ import { readFileSync } from "node:fs";
 import { byCodeUnit } from "doc-ir/internal";
 import { publicFixturePath, publicFixtures } from "../public-fixtures.test.support";
 import { openZip } from "../zip/zip-package";
-import type { JpegFrame } from "./markers";
 
 export interface FixtureJpeg {
   /** `<document path under fixtures/>!<entry name>`: a technical id, never content. */
@@ -70,11 +69,6 @@ const load = async (): Promise<FixtureJpeg[]> => {
 
 /** The distinct JPEGs of the fixtures, read once per test file. */
 export const fixtureJpegs = (): Promise<FixtureJpeg[]> => (cache ??= load());
-
-/** True when a component has fewer samples than the image has pixels (chroma subsampling): the pixels our decoder fills
- *  between samples by libjpeg's fancy filter (2:1 ratios) differ from jpeg-js's replication. */
-export const isSubsampled = (frame: JpegFrame): boolean =>
-  frame.components.some((c) => c.h !== frame.maxH || c.v !== frame.maxV);
 
 /** Worst and mean absolute difference between two RGBA buffers of one size, over the three colour channels. */
 export const rgbaDistance = (a: Uint8Array, b: Uint8Array): { worst: number; mean: number } => {

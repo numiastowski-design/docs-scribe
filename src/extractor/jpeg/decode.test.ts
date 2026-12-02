@@ -3,51 +3,41 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { decode as decodeJpegJs, encode as encodeJpegJs } from "jpeg-js";
+import { decodeJpeg, JpegDataError, JpegNotHandledError } from "jpeg-skryba";
 import { describe, expect, it } from "vitest";
 
-import { ReaderError } from "doc-ir";
 import { decodeJpegRgba } from "./decode";
-import { fixtureJpegs, isSubsampled, rgbaDistance } from "./jpeg-fixtures.test.support";
-import { parseJpeg } from "./markers";
+import { fixtureJpegs, rgbaDistance } from "./jpeg-fixtures.test.support";
 
-/** The options both product callers pass to jpeg-js (`image-reduction.ts`, `pptx-reader/picture.ts`). */
-const CALLERS = {
-  useTArray: true,
-  formatAsRGBA: true,
-  tolerantDecoding: false,
-  maxResolutionInMP: 12,
-  maxMemoryUsageInMB: 256,
-} as const;
+/** The decoding is jpeg-skryba's (libjpeg-turbo's rendering: accurate integer inverse DCT, fancy upsampling); what this
+ *  file holds is the RGBA conversion done here, the guards handed through, and the decoder's refusals reaching the caller.
+ *  jpeg-js stays the second reading: the same pixels within a bound, never byte for byte (its inverse DCT and its
+ *  replication of subsampled chroma are not libjpeg's). */
 const GUARD = { maxResolutionInMP: 12, maxMemoryUsageInMB: 256 };
 const FIXTURES_JPEG = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures/jpeg");
 
-const reference = (bytes: Uint8Array, opts: { maxMemoryUsageInMB?: number } = {}) =>
-  decodeJpegJs(bytes, { ...CALLERS, ...opts });
+const reference = (bytes: Uint8Array) =>
+  decodeJpegJs(bytes, { useTArray: true, formatAsRGBA: true, tolerantDecoding: false, ...GUARD });
 
-/** Chroma upsampling is libjpeg's fancy filter for 2:1 ratios (`color.ts`), no longer jpeg-js's replication: against jpeg-js an
- *  image with no subsampling is identical byte for byte, a subsampled one has the same size and a bounded distance.
- *  Measured 06/10/2026 on the 65 subsampled fixture JPEGs: worst level 108 (sharp coloured edge, 4:2:0), worst mean 5.66
- *  (the same image); the synthetic DC patterns below stay within the same bounds. The exact reading of the chroma step is checked against
- *  Pillow in `upsampling.test.ts`. Bounds are valeurs de départ à calibrer. */
-const UPSAMPLING_WORST = 120;
-const UPSAMPLING_MEAN = 6.5;
-const sameAsJpegJs = (ours: Uint8Array, ref: Uint8Array, subsampled: boolean, label: string): void => {
-  if (!subsampled) {
-    expect(Buffer.from(ours).equals(Buffer.from(ref)), label).toBe(true);
-    return;
-  }
+/** Against jpeg-js, measured 02/12/2026 on the fixture JPEGs and the synthetic streams below: the worst level and the
+ *  mean distance stay under these bounds (valeurs de départ à calibrer; the gap is libjpeg's fancy upsampling of
+ *  subsampled chroma, where jpeg-js replicates, plus a level or so of inverse DCT rounding). */
+const WORST = 120;
+const MEAN = 6.5;
+const nearJpegJs = (ours: Uint8Array, ref: Uint8Array, label: string): void => {
+  expect(ours.length, label).toBe(ref.length);
   const { worst, mean } = rgbaDistance(ours, ref);
-  expect(worst, `${label}: worst ${worst}`).toBeLessThanOrEqual(UPSAMPLING_WORST);
-  expect(mean, `${label}: mean ${mean}`).toBeLessThanOrEqual(UPSAMPLING_MEAN);
+  expect(worst, `${label}: worst ${worst}`).toBeLessThanOrEqual(WORST);
+  expect(mean, `${label}: mean ${mean}`).toBeLessThanOrEqual(MEAN);
 };
 
+/** The decoder's refusal: its class and reason. */
 const refusal = (fn: () => unknown): string => {
   try {
     fn();
-  } catch (e) {
-    expect(e).toBeInstanceOf(ReaderError);
-    expect((e as ReaderError).code).toBe("EXTRACT_FAILED");
-    return (e as ReaderError).message;
+  } catch (error) {
+    if (error instanceof JpegDataError || error instanceof JpegNotHandledError) return `${error.name}: ${error.reason}`;
+    throw error;
   }
   throw new Error("expected a refusal");
 };
@@ -148,25 +138,24 @@ const noiseRgba = (w: number, h: number, seed: number): Uint8Array => {
   return out;
 };
 
+const rgbComponents: [number, number, number][] = [
+  [1, 1, 1],
+  [2, 1, 1],
+  [3, 1, 1],
+];
+
 // --- Tests ---------------------------------------------------------------------
 
-describe("decodeJpegRgba against jpeg-js, pixel for pixel without subsampling (tolerance 0), bounded with it", () => {
-  it("every byte of the RGBA of the 27 sequential JPEGs of the fixtures (the 3 unsubsampled ones identical), the others bounded", async () => {
-    const sequential = (await fixtureJpegs()).filter(
-      (f) => parseJpeg(f.bytes, { maxPixels: 12e6 }).frame.process !== "progressive",
-    );
-    // Counts re-measured on the public documents (25/11/2026).
-    expect(sequential.length).toBe(27);
-    let identical = 0;
-    for (const { id, bytes } of sequential) {
+describe("decodeJpegRgba against jpeg-js, a second reading, within a bound", () => {
+  it("every JPEG of the fixtures, at its own size", async () => {
+    const jpegs = await fixtureJpegs();
+    expect(jpegs.length).toBeGreaterThan(0);
+    for (const { id, bytes } of jpegs) {
       const ours = decodeJpegRgba(bytes, GUARD);
       const ref = reference(bytes);
       expect([ours.width, ours.height], id).toEqual([ref.width, ref.height]);
-      const subsampled = isSubsampled(parseJpeg(bytes, { maxPixels: 12e6 }).frame);
-      if (!subsampled) identical++;
-      sameAsJpegJs(ours.data, ref.data, subsampled, id);
+      nearJpegJs(ours.data, ref.data, id);
     }
-    expect(identical).toBe(3);
   }, 300_000);
 
   it("JPEGs written by jpeg-js's encoder, sizes not multiple of 8, from 1 × 1 up", () => {
@@ -178,69 +167,24 @@ describe("decodeJpegRgba against jpeg-js, pixel for pixel without subsampling (t
       [7, 300],
     ] as const) {
       const bytes = new Uint8Array(encodeJpegJs({ width: w, height: h, data: noiseRgba(w, h, w * 31 + h) }, 75).data);
-      // jpeg-js's encoder writes 4:2:0: the chroma step is libjpeg's here, jpeg-js's replication there.
-      sameAsJpegJs(decodeJpegRgba(bytes, GUARD).data, reference(bytes).data, true, `${w}x${h}`);
+      nearJpegJs(decodeJpegRgba(bytes, GUARD).data, reference(bytes).data, `${w}x${h}`);
     }
   });
 
-  it("samplings jpeg-js cannot write: 4:2:2, 4:4:0, 4:2:0, 4:1:1, 3 × 1, 1 × 3, 2 × 2 on chroma, grey (replication kept, identical, except the 2:1 cases)", () => {
+  it("samplings jpeg-js cannot write: 4:2:2, 4:4:0, 4:2:0, 4:1:1, 3 × 1, 1 × 3, 2 × 2 on chroma, grey", () => {
+    const three = (h: number, v: number, h2 = 1, v2 = 1): [number, number, number][] => [
+      [1, h, v],
+      [2, h2, v2],
+      [3, 1, 1],
+    ];
     const cases: [string, [number, number, number][]][] = [
-      [
-        "4:2:2",
-        [
-          [1, 2, 1],
-          [2, 1, 1],
-          [3, 1, 1],
-        ],
-      ],
-      [
-        "4:4:0",
-        [
-          [1, 1, 2],
-          [2, 1, 1],
-          [3, 1, 1],
-        ],
-      ],
-      [
-        "4:2:0",
-        [
-          [1, 2, 2],
-          [2, 1, 1],
-          [3, 1, 1],
-        ],
-      ],
-      [
-        "4:1:1",
-        [
-          [1, 4, 1],
-          [2, 1, 1],
-          [3, 1, 1],
-        ],
-      ],
-      [
-        "3x1",
-        [
-          [1, 3, 1],
-          [2, 1, 1],
-          [3, 1, 1],
-        ],
-      ],
-      [
-        "1x3",
-        [
-          [1, 1, 3],
-          [2, 1, 1],
-          [3, 1, 1],
-        ],
-      ],
-      [
-        "chroma 2x2",
-        [
-          [1, 2, 2],
-          [2, 2, 2],
-          [3, 1, 1],
-        ],
-      ],
+      ["4:2:2", three(2, 1)],
+      ["4:4:0", three(1, 2)],
+      ["4:2:0", three(2, 2)],
+      ["4:1:1", three(4, 1)],
+      ["3x1", three(3, 1)],
+      ["1x3", three(1, 3)],
+      ["chroma 2x2", three(2, 2, 2, 2)],
       ["grey", [[1, 1, 1]]],
     ];
     for (const [name, components] of cases) {
@@ -250,62 +194,56 @@ describe("decodeJpegRgba against jpeg-js, pixel for pixel without subsampling (t
         [97, 13],
       ] as const) {
         const bytes = dcOnlyJpeg({ width, height, components, dc: pattern });
-        const ours = decodeJpegRgba(bytes, GUARD);
-        // 4:2:2, 4:2:0 and 2 × 2 luma over 1 × 1 chroma (a 2:1 chroma too) take libjpeg's fancy filter; every other ratio keeps jpeg-js's replication, byte for byte.
-        const fancy = name === "4:2:2" || name === "4:2:0" || name === "chroma 2x2";
-        if (!fancy)
-          expect(Buffer.from(ours.data).equals(Buffer.from(reference(bytes).data)), `${name} ${width}x${height}`).toBe(
-            true,
-          );
-        else sameAsJpegJs(ours.data, reference(bytes).data, true, `${name} ${width}x${height}`);
+        nearJpegJs(decodeJpegRgba(bytes, GUARD).data, reference(bytes).data, `${name} ${width}x${height}`);
       }
     }
   });
 
-  it("CMYK (APP14 transform 0) and YCCK (transform 2), four components, as jpeg-js turns them into RGB (identical without subsampling, bounded with)", () => {
+  it("CMYK (APP14 transform 0) and YCCK (transform 2), four components, turned into RGB by jpeg-js's formulas", () => {
     const four: [number, number, number][] = [
       [1, 1, 1],
       [2, 1, 1],
       [3, 1, 1],
       [4, 1, 1],
     ];
+    const subsampled: [number, number, number][] = [
+      [1, 2, 2],
+      [2, 1, 1],
+      [3, 1, 1],
+      [4, 2, 2],
+    ];
     for (const adobe of [0, 2]) {
-      for (const components of [
-        four,
-        [
-          [1, 2, 2],
-          [2, 1, 1],
-          [3, 1, 1],
-          [4, 2, 2],
-        ] as [number, number, number][],
-      ]) {
+      for (const components of [four, subsampled]) {
         const bytes = dcOnlyJpeg({ width: 41, height: 23, components, adobe, dc: pattern });
-        sameAsJpegJs(decodeJpegRgba(bytes, GUARD).data, reference(bytes).data, components !== four, `adobe ${adobe}`);
+        nearJpegJs(decodeJpegRgba(bytes, GUARD).data, reference(bytes).data, `adobe ${adobe}`);
       }
     }
   });
 
-  it("three components with APP14 transform 1 or 2 are YCbCr, as in jpeg-js", () => {
+  it("three components with APP14 transform 1 or 2 are YCbCr", () => {
     for (const adobe of [1, 2]) {
-      const bytes = dcOnlyJpeg({
-        width: 24,
-        height: 16,
-        components: [
-          [1, 1, 1],
-          [2, 1, 1],
-          [3, 1, 1],
-        ],
-        adobe,
-        dc: pattern,
-      });
-      expect(Buffer.from(decodeJpegRgba(bytes, GUARD).data).equals(Buffer.from(reference(bytes).data))).toBe(true);
+      const bytes = dcOnlyJpeg({ width: 24, height: 16, components: rgbComponents, adobe, dc: pattern });
+      nearJpegJs(decodeJpegRgba(bytes, GUARD).data, reference(bytes).data, `adobe ${adobe}`);
     }
+  });
+
+  it("three components with APP14 transform 0 are RGB, as libjpeg reads them: each pixel is the decoded components", () => {
+    const bytes = dcOnlyJpeg({ width: 16, height: 16, components: rgbComponents, adobe: 0, dc: pattern });
+    const raw = decodeJpeg(bytes);
+    expect(raw.transform).toBe(false);
+    const ours = decodeJpegRgba(bytes, GUARD).data;
+    for (let pixel = 0; pixel < 256; pixel++)
+      expect([ours[pixel * 4], ours[pixel * 4 + 1], ours[pixel * 4 + 2]], `pixel ${pixel}`).toEqual([
+        raw.data[pixel * 3],
+        raw.data[pixel * 3 + 1],
+        raw.data[pixel * 3 + 2],
+      ]);
   });
 });
 
-// Inventory of what we took from jpeg-js as is (06/10/2026), point 3: the CMYK conversion was copied from jpeg-js with no
-// source (IJG renders CMYK as is and leaves RGB to the application). Two independent readings must agree: ours and Pillow's,
-// on a real Photoshop CMYK JPEG (fixtures/jpeg/README.md). Measured: mean 0.3, at most 3 levels of 255 apart.
+// The CMYK conversion was taken from jpeg-js with no source (IJG renders CMYK as it is and leaves RGB to the
+// application). Two independent readings must agree: ours and Pillow's, on a real Photoshop CMYK JPEG
+// (fixtures/jpeg/README.md). Measured: mean 0.3, at most 3 levels of 255 apart.
 describe("a real Adobe CMYK JPEG, against a second, independent reading", () => {
   it("decodes within 3 levels of Pillow's reading, on every channel of every pixel", () => {
     const jpeg = new Uint8Array(readFileSync(join(FIXTURES_JPEG, "pillow-sample-cmyk.jpg")));
@@ -320,64 +258,32 @@ describe("a real Adobe CMYK JPEG, against a second, independent reading", () => 
   });
 });
 
-describe("decodeJpegRgba refuses, with our own message", () => {
-  it("three components with APP14 transform 0: RGB by the Adobe reading, YCbCr by jpeg-js's — two readings disagree, we abstain", () => {
-    const bytes = dcOnlyJpeg({
-      width: 16,
-      height: 16,
-      components: [
-        [1, 1, 1],
-        [2, 1, 1],
-        [3, 1, 1],
-      ],
-      adobe: 0,
-      dc: pattern,
-    });
-    expect(() => reference(bytes)).not.toThrow();
-    expect(refusal(() => decodeJpegRgba(bytes, GUARD))).toBe("jpeg: adobe rgb colour transform not supported");
-  });
-
-  it("an image over the pixel guard, like jpeg-js", () => {
+describe("the decoder's refusals reach the caller", () => {
+  it("an image over the pixel guard", () => {
     const bytes = dcOnlyJpeg({ width: 4000, height: 3001, components: [[1, 1, 1]], dc: () => 0 });
-    expect(() => reference(bytes)).toThrow();
-    expect(refusal(() => decodeJpegRgba(bytes, GUARD))).toBe("jpeg: image over the pixel guard");
+    expect(refusal(() => decodeJpegRgba(bytes, GUARD))).toBe("JpegDataError: resolution-limit");
   });
 
-  it("an image over the memory guard; and under 256 MB a 12 MP colour JPEG passes, as with jpeg-js", () => {
-    const bytes = dcOnlyJpeg({
-      width: 4000,
-      height: 3000,
-      components: [
-        [1, 1, 1],
-        [2, 1, 1],
-        [3, 1, 1],
-      ],
-      dc: () => 0,
-    });
+  it("an image over the memory guard; under 256 MB a 12 MP colour JPEG passes", () => {
+    const bytes = dcOnlyJpeg({ width: 4000, height: 3000, components: rgbComponents, dc: () => 0 });
     expect(decodeJpegRgba(bytes, GUARD).data.length).toBe(4000 * 3000 * 4);
-    expect(() => reference(bytes)).not.toThrow();
-    // We count coefficients, planes and RGBA (≈ 228 MB here); jpeg-js counts more (an extra buffer): what it accepts, we accept.
-    expect(() => reference(bytes, { maxMemoryUsageInMB: 100 })).toThrow();
-    expect(refusal(() => decodeJpegRgba(bytes, { maxResolutionInMP: 12, maxMemoryUsageInMB: 100 }))).toBe(
-      "jpeg: image over the memory guard",
+    expect(refusal(() => decodeJpegRgba(bytes, { maxResolutionInMP: 12, maxMemoryUsageInMB: 1 }))).toBe(
+      "JpegDataError: memory-limit",
     );
   }, 60_000);
 
-  it("a fixture cut in the middle of its scan, and one cut before its frame, like jpeg-js", async () => {
+  it("a fixture cut in the middle of its scan, and one cut before its frame", async () => {
     const [first] = await fixtureJpegs();
     for (const length of [Math.floor(first!.bytes.length / 2), 20]) {
       const cut = first!.bytes.subarray(0, length);
-      expect(() => reference(cut)).toThrow();
-      const message = refusal(() => decodeJpegRgba(cut, GUARD));
-      expect(message).toMatch(/^jpeg: [a-z ]+$/);
+      expect(refusal(() => decodeJpegRgba(cut, GUARD))).toMatch(/^Jpeg(Data|NotHandled)Error: [a-z-]+$/);
     }
   });
 
-  // Review of 06/10/2026: refinement scans that only carry end-of-band runs walk every coefficient of every
-  // block for a few bytes each; 255 of them on 12 MP took 7.5 s. The work of the progressive scans is summed from
-  // their headers and refused BEFORE any scan is decoded: these scans carry no data at all, so decoding would
-  // first refuse "truncated scan data". Fixtures: 1.03 to 2.66 times the image's coefficients; this stream: 9.9.
-  it("🔴 progressive scans that would walk more than 8 times the image's coefficients, before decoding any", () => {
+  // docs-scribe's review of 06/10/2026: refinement scans that only carry end-of-band runs walk every coefficient of
+  // every block for a few bytes each; 255 of them on 12 MP took 7.5 s. The decoder sums the work from the scan headers
+  // and refuses before decoding the scan that would pass 8 times the picture's coefficients (jpeg-skryba 0.3.0).
+  it("🔴 progressive scans that would walk more than 8 times the image's coefficients", () => {
     const one = [0, 1, ...new Array<number>(14).fill(0)];
     const head = [
       0xff,
@@ -387,14 +293,19 @@ describe("decodeJpegRgba refuses, with our own message", () => {
       ...seg(0xc4, [0x00, ...one, 0]),
       ...seg(0xc4, [0x10, ...one, 0]),
     ];
-    const scan = (ss: number, se: number, ahal: number): number[] => seg(0xda, [1, 1, 0x00, ss, se, ahal]);
+    // Each scan carries enough zero bits for its 64 blocks (2 bits a block: the only code, DC 0 or end of band), so the
+    // stream is valid and only the work guard can stop it.
+    const scan = (ss: number, se: number, ahal: number): number[] => [
+      ...seg(0xda, [1, 1, 0x00, ss, se, ahal]),
+      ...new Array<number>(16).fill(0),
+    ];
     const refinements = Array.from({ length: 9 }, () => scan(1, 63, 0x10)).flat();
     const bytes = new Uint8Array([...head, ...scan(0, 0, 0x00), ...scan(1, 63, 0x01), ...refinements, 0xff, 0xd9]);
-    expect(refusal(() => decodeJpegRgba(bytes, GUARD))).toBe("jpeg: scans over the work guard");
+    expect(refusal(() => decodeJpegRgba(bytes, GUARD))).toBe("JpegDataError: work-limit");
   });
 
-  // Counter-review of 06/10/2026: a DC scan was counted as 1 coefficient per block, far below its real cost
-  // (255 DC refinements on 12 MP, 4:4:4: 3 s under the guard, from 18 MB). Every scan now counts at least 8 per block.
+  // Counter-review of 06/10/2026: a DC scan counts at least 8 coefficients per block (255 DC refinements on 12 MP took
+  // 3 s when it counted 1).
   it("🔴 70 DC refinement scans count over the guard, though they walk one coefficient per block", () => {
     const one = [0, 1, ...new Array<number>(14).fill(0)];
     const head = [
@@ -405,10 +316,10 @@ describe("decodeJpegRgba refuses, with our own message", () => {
       ...seg(0xc4, [0x00, ...one, 0]),
       ...seg(0xc4, [0x10, ...one, 0]),
     ];
-    const scan = (ahal: number): number[] => seg(0xda, [1, 1, 0x00, 0, 0, ahal]);
+    const scan = (ahal: number): number[] => [...seg(0xda, [1, 1, 0x00, 0, 0, ahal]), ...new Array<number>(16).fill(0)];
     const refinements = Array.from({ length: 70 }, () => scan(0x10)).flat();
     const bytes = new Uint8Array([...head, ...scan(0x01), ...refinements, 0xff, 0xd9]);
-    expect(refusal(() => decodeJpegRgba(bytes, GUARD))).toBe("jpeg: scans over the work guard");
+    expect(refusal(() => decodeJpegRgba(bytes, GUARD))).toBe("JpegDataError: work-limit");
   });
 
   it("a caller's invalid guard is a bug: plain Error", () => {

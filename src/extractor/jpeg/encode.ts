@@ -11,8 +11,19 @@
  *  re-encode (`extractor/image-reduction.ts`, `pptx-reader/picture.ts`).
  *  Called by: `extractor/image-reduction.ts`, `extractor/pptx-reader/picture.ts`, `jpeg/encode.test.ts`. */
 
-import type { HuffmanSpec } from "./markers";
-import { ZIGZAG as DECODER_ZIGZAG } from "./sequential-scan";
+/** A Huffman table as a DHT segment carries it (T.81 B.2.4.2): the count of codes of each length 1..16, then the
+ *  symbols in code order. */
+export interface HuffmanSpec {
+  readonly counts: Uint8Array;
+  readonly values: Uint8Array;
+}
+
+/** Zig-zag position → natural (row-major) index (T.81 figure A.6). */
+const ZIGZAG_TO_NATURAL = new Uint8Array([
+  0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28,
+  35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47,
+  55, 62, 63,
+]);
 
 export interface RgbaImage {
   readonly width: number;
@@ -37,10 +48,10 @@ export interface RgbaImage {
  * no gain (4 310 022 against 4 309 219 bytes) for 2.7× the time.
  */
 
-/** Natural (row-major) index → zig-zag position (T.81 figure A.6): the inverse of the decoder's table. */
+/** Natural (row-major) index → zig-zag position (T.81 figure A.6): the inverse of the table above. */
 const ZIGZAG = (() => {
   const position = new Array<number>(64);
-  for (let k = 0; k < 64; k++) position[DECODER_ZIGZAG[k]!] = k;
+  for (let k = 0; k < 64; k++) position[ZIGZAG_TO_NATURAL[k]!] = k;
   return position;
 })();
 

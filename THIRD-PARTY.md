@@ -24,10 +24,10 @@ notice:
 
 ## jpeg-js 0.4.4: JPEG arithmetic
 
-The JPEG decoder and encoder of this package (`src/extractor/jpeg/`) are written here, and keep the
-arithmetic of jpeg-js 0.4.4 so that every pixel and every byte stay the same: the integer inverse DCT and
-the colour conversion of its decoder (`idct.ts`, `color.ts`), the forward DCT and the quantisation of its
-encoder (`encode.ts`).
+The JPEG encoder of this package (`src/extractor/jpeg/encode.ts`) is written here and keeps the arithmetic of
+jpeg-js 0.4.4's encoder: its forward DCT and its quantisation. The JPEG decoding is the `jpeg-skryba` dependency
+(below); what is done here after it, the conversion of the decoded components to RGB (`decode.ts`), keeps the
+colour formulas of jpeg-js's decoder.
 
 The decoder of jpeg-js is jpgjs, under the Apache License 2.0 (text at the end of this document). Its
 notice:
@@ -153,8 +153,9 @@ pdf.js is under the Apache License 2.0 (text at the end of this document). Its n
 
 ## Dependencies, not redistributed
 
-This one is **not** in the bundle; a consumer installs it and its licence applies to their own copy:
-`parse5` (MIT).
+These are **not** in the bundle; a consumer installs them and their licences apply to their own copies:
+`parse5` (MIT); `jpeg-skryba` (MIT), the JPEG decoder, whose `THIRD-PARTY.md` carries the notices of the work it is
+based on (the Independent JPEG Group's software, jpgjs).
 
 ## Test documents
 
