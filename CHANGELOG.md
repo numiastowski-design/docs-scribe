@@ -6,6 +6,35 @@ All notable changes to `docs-scribe` are written here. The format follows
 version may break the published surface, and a patch never does. Dates are the publication dates on
 the npm registry (UTC).
 
+## Unreleased
+
+The published surface is unchanged. The pixels read from a JPEG change by at most one level, so every JPEG this
+package re-encodes (a reduced or a cropped picture) gets new bytes.
+
+### Changed
+
+- The colours of a grey, YCbCr or RGB JPEG are `jpeg-skryba`'s (0.4.0), libjpeg-turbo's fixed-point conversion,
+  rounded; the float conversion of this package truncated. On the 31 JPEGs of the public fixtures, 47 % of the pixels
+  are one level lighter in at least one channel (0 to 99 % of a picture), never more than one level, mean 0.27. Such a
+  picture is decoded straight to RGBA, each row converted as it is decoded: the buffer of components is no longer
+  held beside the pixels (36 MB at 12 megapixels).
+- A YCCK JPEG is turned into CMYK by `jpeg-skryba` (libjpeg's conversion), then into RGB by the rule kept here
+  (jpeg-js's formula), as a CMYK one.
+- The JPEG encoder is `jpeg-skryba`'s: this package's encoder, moved there, the same bytes for the same pixels.
+  `src/extractor/jpeg/encode.ts` leaves; the notice of jpeg-js's encoder leaves `THIRD-PARTY.md` with it.
+- The fixture JPEGs decoded then re-encoded at quality 80 total 1 495 701 bytes (1 497 959 before), 1 585 924 with the
+  example tables (1 587 560).
+
+### Fixed
+
+- Encoder (through `jpeg-skryba` 0.4.0): symbol counts whose Huffman tree is deeper than 32 bits made a table that
+  missed a symbol, and a corrupt JPEG; such a picture is written with the standard's example tables.
+
+### Removed
+
+- Three test files no test read: `fixtures/jpeg/ours-420-64x48.jpg`, `ours-420-64x48.pillow-rgb.bin`,
+  `pillow-422-baseline-2144x1424.bin`.
+
 ## [0.10.1] - 2026-12-02
 
 ### Fixed

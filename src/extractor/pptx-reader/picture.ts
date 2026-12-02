@@ -13,7 +13,7 @@
  *  (`extractor/png-decode.ts`) or encoding one (`extractor/png.ts`).
  *  Called by: `pptx-reader/shapes.ts`; its types by `pptx-reader/index.ts`. */
 
-import { encodeJpegRgba } from "../jpeg/encode";
+import { encodeJpegRgba } from "jpeg-skryba";
 
 import type { Relationship } from "../ooxml/package";
 import { attributeOf, findChild, childNodesOf, qualifiedNameOf, type XNode } from "../ooxml/xml";

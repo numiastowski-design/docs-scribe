@@ -15,7 +15,7 @@
  *  `extractor/pptx-reader/shapes.ts` (`imagePixelSize`, `isOnePixel`), `extractor/pptx-reader/picture.ts` (`decodeJpegGuarded`, `isTurnedByExif`, `MAX_DECODED_MP`). */
 
 import { decodeJpegRgba } from "./jpeg/decode";
-import { encodeJpegRgba } from "./jpeg/encode";
+import { encodeJpegRgba } from "jpeg-skryba";
 
 import { imageHeader } from "doc-ir/internal";
 import { isPng, jpegHeader } from "doc-ir/internal";

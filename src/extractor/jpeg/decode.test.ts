@@ -3,14 +3,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { decode as decodeJpegJs, encode as encodeJpegJs } from "jpeg-js";
-import { decodeJpeg, JpegDataError, JpegNotHandledError } from "jpeg-skryba";
+import { convertJpegToRgba, decodeJpeg, JpegDataError, JpegNotHandledError } from "jpeg-skryba";
 import { describe, expect, it } from "vitest";
 
 import { decodeJpegRgba } from "./decode";
 import { fixtureJpegs, rgbaDistance } from "./jpeg-fixtures.test.support";
 
-/** The decoding is jpeg-skryba's (libjpeg-turbo's rendering: accurate integer inverse DCT, fancy upsampling); what this
- *  file holds is the RGBA conversion done here, the guards handed through, and the decoder's refusals reaching the caller.
+/** The decoding and the colours of grey, YCbCr and RGB pictures are jpeg-skryba's (libjpeg-turbo's rendering: accurate
+ *  integer inverse DCT, fancy upsampling, fixed-point colour conversion); what this file holds is the CMYK to RGB rule
+ *  kept here, the guards handed through, and the decoder's refusals reaching the caller.
  *  jpeg-js stays the second reading: the same pixels within a bound, never byte for byte (its inverse DCT and its
  *  replication of subsampled chroma are not libjpeg's). */
 const GUARD = { maxResolutionInMP: 12, maxMemoryUsageInMB: 256 };
@@ -238,6 +239,40 @@ describe("decodeJpegRgba against jpeg-js, a second reading, within a bound", () 
         raw.data[pixel * 3 + 1],
         raw.data[pixel * 3 + 2],
       ]);
+  });
+});
+
+// Since 02/12/2026 the colours are libjpeg's (jpeg-skryba's conversion: fixed point, rounded), no longer a float
+// conversion truncated by the byte store, which read 0 or 1 level darker than libjpeg on 0 to 99 % of a picture's
+// pixels (47 % of the pixels of the 31 fixture JPEGs, never more than 1 level).
+describe("grey, YCbCr and RGB pictures are converted as libjpeg converts them", () => {
+  it("every fixture JPEG of one or three components: the bytes of jpeg-skryba's conversion of its components", async () => {
+    const differing: string[] = [];
+    let checked = 0;
+    for (const { id, bytes } of await fixtureJpegs()) {
+      const raw = decodeJpeg(bytes, GUARD);
+      if (raw.numComponents === 4) continue;
+      checked++;
+      if (Buffer.compare(decodeJpegRgba(bytes, GUARD).data, convertJpegToRgba(raw)) !== 0) differing.push(id);
+    }
+    expect(checked).toBe(31);
+    expect(`${differing.length} of ${checked} differ`).toBe("0 of 31 differ");
+  }, 300_000);
+
+  it("rounds where a truncated float conversion reads one level darker", () => {
+    // Y 100, Cb 129, Cr 128. G = 100 - 0.344 = 99.656: libjpeg 100, truncated 99. B = 100 + 1.772 = 101.772:
+    // libjpeg 102, truncated 101.
+    const bytes = dcOnlyJpeg({
+      width: 8,
+      height: 8,
+      components: rgbComponents,
+      // The level of a flat block is 128 + DC / 8.
+      dc: (ci) => [(100 - 128) * 8, 8, 0][ci]!,
+    });
+    const raw = decodeJpeg(bytes);
+    expect([raw.data[0], raw.data[1], raw.data[2]]).toEqual([100, 129, 128]);
+    const ours = decodeJpegRgba(bytes, GUARD).data;
+    expect([ours[0], ours[1], ours[2], ours[3]]).toEqual([100, 100, 102, 255]);
   });
 });
 

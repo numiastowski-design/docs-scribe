@@ -22,12 +22,11 @@ notice:
 > distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 > See the License for the specific language governing permissions and limitations under the License.
 
-## jpeg-js 0.4.4: JPEG arithmetic
+## jpeg-js 0.4.4: CMYK to RGB
 
-The JPEG encoder of this package (`src/extractor/jpeg/encode.ts`) is written here and keeps the arithmetic of
-jpeg-js 0.4.4's encoder: its forward DCT and its quantisation. The JPEG decoding is the `jpeg-skryba` dependency
-(below); what is done here after it, the conversion of the decoded components to RGB (`decode.ts`), keeps the
-colour formulas of jpeg-js's decoder.
+The conversion of a CMYK JPEG's decoded components to RGB (`src/extractor/jpeg/decode.ts`) is written here and keeps
+the formula of jpeg-js 0.4.4's decoder. The JPEG decoding, the other colour conversions and the JPEG encoder are the
+`jpeg-skryba` dependency (below).
 
 The decoder of jpeg-js is jpgjs, under the Apache License 2.0 (text at the end of this document). Its
 notice:
@@ -42,40 +41,6 @@ notice:
 > Unless required by applicable law or agreed to in writing, software distributed under the License is
 > distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 > See the License for the specific language governing permissions and limitations under the License.
-
-The encoder of jpeg-js carries this notice:
-
-```
-  Copyright (c) 2008, Adobe Systems Incorporated
-  All rights reserved.
-
-  Redistribution and use in source and binary forms, with or without
-  modification, are permitted provided that the following conditions are
-  met:
-
-  * Redistributions of source code must retain the above copyright notice,
-    this list of conditions and the following disclaimer.
-
-  * Redistributions in binary form must reproduce the above copyright
-    notice, this list of conditions and the following disclaimer in the
-    documentation and/or other materials provided with the distribution.
-
-  * Neither the name of Adobe Systems Incorporated nor the names of its
-    contributors may be used to endorse or promote products derived from
-    this software without specific prior written permission.
-
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
-  IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
-  THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
-  PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
-  CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
-  EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
-  PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
-  PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
-  LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-  NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
 
 The jpeg-js package itself is under the BSD 3-Clause licence below.
 
@@ -154,8 +119,8 @@ pdf.js is under the Apache License 2.0 (text at the end of this document). Its n
 ## Dependencies, not redistributed
 
 These are **not** in the bundle; a consumer installs them and their licences apply to their own copies:
-`parse5` (MIT); `jpeg-skryba` (MIT), the JPEG decoder, whose `THIRD-PARTY.md` carries the notices of the work it is
-based on (the Independent JPEG Group's software, jpgjs).
+`parse5` (MIT); `jpeg-skryba` (MIT), the JPEG decoder, colour conversion and encoder, whose `THIRD-PARTY.md` carries
+the notices of the work it is based on (the Independent JPEG Group's software, jpgjs, jpeg-js's encoder).
 
 ## Test documents
 
