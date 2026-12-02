@@ -6,6 +6,19 @@ All notable changes to `docs-scribe` are written here. The format follows
 version may break the published surface, and a patch never does. Dates are the publication dates on
 the npm registry (UTC).
 
+## [0.9.1] - 2026-12-02
+
+Documentation only: no change to the code or the published surface.
+
+### Fixed
+
+- README: the refusal example reads `code` through a type guard, as a TypeScript caller must (it did not compile).
+
+### Added
+
+- A repository test that type-checks every code example of the README against the public entries and runs the
+  complete example on a fixture.
+
 ## [0.9.0] - 2026-11-30
 
 Moves to `doc-ir` 0.4.0 (a dependency at exactly `0.4.0`): the types the readers hand back state facts of the document,
@@ -213,6 +226,7 @@ release.
 
 [Unreleased]: https://github.com/numiastowski-design/docs-scribe
 
+[0.9.1]: https://www.npmjs.com/package/docs-scribe/v/0.9.1
 [0.9.0]: https://www.npmjs.com/package/docs-scribe/v/0.9.0
 [0.8.0]: https://www.npmjs.com/package/docs-scribe/v/0.8.0
 [0.7.1]: https://www.npmjs.com/package/docs-scribe/v/0.7.1
