@@ -32,9 +32,14 @@ const OLD_444_TOTAL = 1_875_156;
  *  and +224 bytes (1 586 936 and 1 497 735 before). 02/12/2026 again: the colour conversion became libjpeg's (rounded,
  *  where the float one truncated: 47 % of the pixels one level lighter, never more), the totals moved by -1 636 and
  *  -2 258 bytes (1 587 560 and 1 497 959 before). The encoder, moved to jpeg-skryba the same day, writes the same bytes
- *  for the same pixels. */
-const FIXED_TABLES_TOTAL = 1_585_924;
-const OPTIMIZED_TOTAL = 1_495_701;
+ *  for the same pixels. jpeg-skryba 0.5.0 (02/12/2026): the encoder writes libjpeg-turbo's file (its integer forward
+ *  DCT and quantisation in place of the float DCT; one DQT and one DHT segment per table, 16 bytes more per file), the
+ *  totals moved by +2 783 and +3 042 bytes (1 585 924 and 1 495 701 before). Measured on the 31 pictures, the decoded
+ *  pixels being the same: per picture -0.4 % to +2.9 % with per-image tables (above +1 %: five pictures, each under
+ *  10 000 bytes, +16 to +156 bytes), +0.20 % in total; PSNR of the round trip 40.17 dB on average against 40.12 (per
+ *  picture -0.11 to +0.36 dB; two flat pictures come back exact, before and after). */
+const FIXED_TABLES_TOTAL = 1_588_707;
+const OPTIMIZED_TOTAL = 1_498_743;
 
 /** Deterministic pseudo-random bytes (an LCG), like the repository's tests. */
 const noise = (length: number, seed = 1): Uint8Array => {

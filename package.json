@@ -77,7 +77,7 @@
   ],
   "dependencies": {
     "doc-ir": "0.4.1",
-    "jpeg-skryba": "0.4.0",
+    "jpeg-skryba": "0.5.0",
     "parse5": "^8.1.1"
   },
   "devDependencies": {

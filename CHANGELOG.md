@@ -6,6 +6,22 @@ All notable changes to `docs-scribe` are written here. The format follows
 version may break the published surface, and a patch never does. Dates are the publication dates on
 the npm registry (UTC).
 
+## Unreleased
+
+The published surface is unchanged. Every JPEG this package re-encodes (a reduced or a cropped picture) gets new
+bytes: libjpeg-turbo's encoder's.
+
+### Changed
+
+- `jpeg-skryba` 0.5.0. A re-encoded picture is now the file libjpeg-turbo writes for the same pixels, quality and
+  4:2:0 sampling, byte for byte: its integer forward DCT and quantisation, one DQT and one DHT segment per table (16
+  bytes more per file). The pixels read from a JPEG do not change (every picture is decoded at its full size here:
+  the reduced-size decoding of 0.5.0 is not used). On the 31 JPEGs of the public fixtures, decoded then re-encoded at
+  quality 80: 1 498 743 bytes in total (1 495 701 before, +0.20 %), 1 588 707 with the example tables (1 585 924);
+  the round trip's PSNR is 40.17 dB on average (40.12 before).
+- The tolerant reading of 0.5.0 (a damaged JPEG read as libjpeg reads it) is not used: a damaged JPEG is kept as it
+  is, as before.
+
 ## [0.11.0] - 2026-12-02
 
 The published surface is unchanged. The pixels read from a JPEG change by at most one level, so every JPEG this
