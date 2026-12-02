@@ -70,9 +70,6 @@ fixtures/docx/08-Consignes-Encadrees.docx	public	made	own	none	fixtures/docx/06-
 fixtures/docx/09-FABRIQUE-Ruby-Mot-Perdu.docx	public	made	own	none	fixtures/docx/09-FABRIQUE-Ruby-Mot-Perdu.generator.mjs	2026-11-19	
 fixtures/docx/refuses/09-Fiche-Contact-Protegee.docx	public	made	own	none	said by the maintainer on 2026-11-19; no generator kept	2026-11-19	a made-up Word document protected by a password
 fixtures/gdoc-docx/01-Guide-Onboarding-Atria.docx	public	made	own	none	said by the maintainer on 2026-11-19; no generator kept	2026-11-19	exported from Google Docs
-fixtures/jpeg/ours-420-64x48.jpg	public	made	own	none	fixtures/jpeg/README.md	2026-11-19	written by the library's own JPEG encoder
-fixtures/jpeg/ours-420-64x48.pillow-rgb.bin	public	derived	own	none	fixtures/jpeg/ours-420-64x48.jpg	2026-11-19	Pillow's reading of the picture (fixtures/jpeg/make-pillow-references.py)
-fixtures/jpeg/pillow-422-baseline-2144x1424.bin	public	derived	CC BY 4.0	Isemer, Fellmann et al., doi:10.5281/zenodo.18223964, CC BY 4.0	fixtures/diagrammes-reel/03-pvi-decision-trees.pptx	2026-11-19	Pillow's reading of one JPEG of the deck, first and last 16 rows (fixtures/jpeg/make-pillow-references.py)
 fixtures/jpeg/pillow-sample-cmyk.jpg	public	third-party	HPND	Pillow test image Tests/images/pil_sample_cmyk.jpg, © the Pillow authors, HPND licence	https://github.com/python-pillow/Pillow	2026-11-19	none
 fixtures/jpeg/pillow-sample-cmyk.pillow-rgb.bin	public	derived	HPND	Pillow test image Tests/images/pil_sample_cmyk.jpg, © the Pillow authors, HPND licence	fixtures/jpeg/pillow-sample-cmyk.jpg	2026-11-19	Pillow's reading of the picture (fixtures/jpeg/make-pillow-references.py)
 fixtures/marketplace/quarterly-review.pptx	public	made	own	none	fixtures/marketplace/make_quarterly_review.py	2026-11-19	
