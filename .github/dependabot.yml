@@ -1,12 +1,24 @@
 version: 2
 updates:
+  # Our own libraries the same day (02/12/2026): checked daily, no cooldown for them (Dependabot waits 3 days by
+  # default), their own group; everything else waits 7 days, so its pace stays weekly.
   - package-ecosystem: npm
     directory: "/"
     schedule:
-      interval: weekly
-      day: monday
+      interval: daily
+    cooldown:
+      default-days: 7
+      exclude:
+        - doc-ir
+        - jpeg-skryba
     open-pull-requests-limit: 6
     groups:
+      our-libraries:
+        patterns: ["doc-ir", "jpeg-skryba"]
+        update-types: ["minor", "patch"]
+      our-libraries-major:
+        patterns: ["doc-ir", "jpeg-skryba"]
+        update-types: ["major"]
       minor:
         patterns: ["*"]
         update-types: ["minor", "patch"]
