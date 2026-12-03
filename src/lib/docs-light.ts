@@ -52,7 +52,6 @@ export { ReaderError } from "doc-ir";
 export type { ReaderCountDetail } from "doc-ir";
 export type { ReaderLimits } from "doc-ir";
 export { MAX_PAYLOAD_BYTES, cutNoticeName } from "doc-ir";
-export type { PageText, PageTextReader } from "doc-ir";
 export type { PageLabelOverride } from "doc-ir";
 export { DOCX_MIME, PPTX_MIME, XLSX_MIME, GOOGLE_DOC, GOOGLE_SHEET, GOOGLE_SLIDES, isGoogleNative } from "./mime-types";
 export { classifyMimeType, isSupportedKind, isWorkbookKind } from "../extractor/mime";

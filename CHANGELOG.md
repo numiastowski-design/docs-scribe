@@ -6,6 +6,13 @@ All notable changes to `docs-scribe` are written here. The format follows
 version may break the published surface, and a patch never does. Dates are the publication dates on
 the npm registry (UTC).
 
+## [Unreleased]
+
+### Removed
+
+- The `PageTextReader` and `PageText` types (`docs-scribe/light`): no AI in this reader, and an Office file is never
+  read by one; the port lives with `pdf-vizyr`. Needs `doc-ir` 0.5.0.
+
 ## [0.12.0] - 2026-12-02
 
 The published surface is unchanged. Every JPEG this package re-encodes (a reduced or a cropped picture) gets new
@@ -286,7 +293,6 @@ The registry also lists `0.0.0-stage`, a placeholder npm creates for staged publ
 release.
 
 [Unreleased]: https://github.com/numiastowski-design/docs-scribe
-
 [0.12.0]: https://www.npmjs.com/package/docs-scribe/v/0.12.0
 [0.11.0]: https://www.npmjs.com/package/docs-scribe/v/0.11.0
 [0.10.0]: https://www.npmjs.com/package/docs-scribe/v/0.10.0

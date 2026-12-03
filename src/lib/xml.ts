@@ -65,8 +65,7 @@ export const cdata = (value: string): XmlText => ({ type: "text", value, cdata: 
  *
  * ⚠️ This removal makes the document VALID, it does not make it GOOD. Text
  * extracted as control characters stays unreadable once cleaned: detecting
- * the noise (and switching to OCR) is not handled here, and this filter is
- * not an answer to it.
+ * the noise is not handled here, and this filter is not an answer to it.
  */
 const INVALID_XML_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
 
