@@ -6,6 +6,12 @@ All notable changes to `docs-scribe` are written here. The format follows
 version may break the published surface, and a patch never does. Dates are the publication dates on
 the npm registry (UTC).
 
+## [0.13.1] - 2026-12-12
+
+### Changed
+
+- Needs `doc-ir` 0.6.0 (which adds the Wingdings table read by `pdf-skryba`); no change in what this reader publishes.
+
 ## [0.13.0] - 2026-12-03
 
 ### Removed
