@@ -13,12 +13,11 @@ import { collapseBlanks } from "doc-ir/internal";
 import { sha256Hex } from "doc-ir/internal";
 import { posix } from "node:path";
 
-import { type DefaultTreeAdapterMap, parse } from "parse5";
-
 import { ReaderError } from "doc-ir";
 import type { ImageRef } from "doc-ir";
 import { imagePixelWidth, isPng } from "doc-ir/internal";
 import { openArchive, type PackageLimits } from "../ooxml/package";
+import { htmlTokens } from "./html-tokens";
 import type { DrawingCanvas } from "./shapes";
 
 /** A drawing's `wp:extent` (EMU) against the export's CSS pixels: 914 400 EMU per inch over 96 px per inch. Exact on
@@ -57,9 +56,6 @@ export interface HtmlExport {
   readImageBytes(path: string): Promise<Uint8Array | undefined>;
 }
 
-type Node = DefaultTreeAdapterMap["node"];
-type Element = DefaultTreeAdapterMap["element"];
-
 const BLOCK_TAGS = new Set([
   "p",
   "div",
@@ -88,17 +84,14 @@ const declared = (style: string, property: "width" | "height"): number | undefin
   return match?.[1] === undefined ? undefined : Number(match[1]);
 };
 
-const htmlAttributeOf = (element: Element, name: string): string | undefined =>
-  element.attrs.find((attribute) => attribute.name === name)?.value;
-
 /** What an `<img>` of the export declares, when it has a file in the archive and a declared size. */
 const exportImageOf = (
-  element: Element,
+  attributes: ReadonlyMap<string, string>,
   archivedNames: ReadonlySet<string>,
   previousText: string,
 ): HtmlExportImage | undefined => {
-  const src = htmlAttributeOf(element, "src");
-  const style = htmlAttributeOf(element, "style") ?? "";
+  const src = attributes.get("src");
+  const style = attributes.get("style") ?? "";
   const widthPx = declared(style, "width");
   const heightPx = declared(style, "height");
   const path = src === undefined ? undefined : posix.normalize(src);
@@ -117,26 +110,26 @@ const htmlImagesOf = (html: string, archivedNames: ReadonlySet<string>): HtmlExp
     if (text !== "") previousParagraphText = text;
     currentParagraphText = "";
   };
-  const walk = (node: Node): void => {
-    if (node.nodeName === "#text") {
-      currentParagraphText += (node as DefaultTreeAdapterMap["textNode"]).value;
-      return;
+  // What a `head`, `style` or `script` holds is not the document's text: the depth of those still open.
+  let unread = 0;
+  for (const token of htmlTokens(html)) {
+    if (token.kind === "text") {
+      if (unread === 0) currentParagraphText += token.text;
+      continue;
     }
-    if (!("childNodes" in node)) return;
-    const element = "tagName" in node ? node : undefined;
-    const tag = element?.tagName;
-    if (tag !== undefined && UNREAD_TAGS.has(tag)) return;
-    if (element !== undefined && tag === "img") {
-      const image = exportImageOf(element, archivedNames, previousParagraphText);
+    if (UNREAD_TAGS.has(token.tag)) {
+      unread = Math.max(0, unread + (token.kind === "start" ? 1 : -1));
+      continue;
+    }
+    if (unread > 0) continue;
+    if (token.kind === "start" && token.tag === "img") {
+      const image = exportImageOf(token.attributes, archivedNames, previousParagraphText);
       if (image !== undefined) images.push(image);
-      return;
+      continue;
     }
-    const isBlock = tag !== undefined && BLOCK_TAGS.has(tag);
-    if (isBlock) endParagraph();
-    for (const child of node.childNodes) walk(child);
-    if (isBlock) endParagraph();
-  };
-  walk(parse(html));
+    // A block's start and its end both close the paragraph before them.
+    if (BLOCK_TAGS.has(token.tag)) endParagraph();
+  }
   return images;
 };
 

@@ -6,6 +6,14 @@ All notable changes to `docs-scribe` are written here. The format follows
 version may break the published surface, and a patch never does. Dates are the publication dates on
 the npm registry (UTC).
 
+## [0.13.2] - 2026-12-13
+
+### Removed
+
+- The `parse5` dependency. Google's HTML export of a Google Doc (the pictures of its drawings) is read by a small
+  tokenizer of our own, its character references by the WHATWG table (2 125 names); the reading is identical on ten
+  real exports.
+
 ## [0.13.1] - 2026-12-12
 
 ### Changed

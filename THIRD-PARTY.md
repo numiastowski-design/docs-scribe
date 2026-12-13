@@ -119,7 +119,7 @@ pdf.js is under the Apache License 2.0 (text at the end of this document). Its n
 ## Dependencies, not redistributed
 
 These are **not** in the bundle; a consumer installs them and their licences apply to their own copies:
-`parse5` (MIT); `jpeg-skryba` (MIT), the JPEG decoder, colour conversion and encoder, whose `THIRD-PARTY.md` carries
+`jpeg-skryba` (MIT), the JPEG decoder, colour conversion and encoder, whose `THIRD-PARTY.md` carries
 the notices of the work it is based on (the Independent JPEG Group's software, jpgjs, jpeg-js's encoder).
 
 ## Test documents
