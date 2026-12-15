@@ -6,6 +6,12 @@ All notable changes to `docs-scribe` are written here. The format follows
 version may break the published surface, and a patch never does. Dates are the publication dates on
 the npm registry (UTC).
 
+## [0.13.4] - 2026-12-15
+
+### Changed
+
+- Requires `doc-ir` 0.7.1 (the text conservation check reads a list number glued to its item's first word).
+
 ## [0.13.3] - 2026-12-13
 
 ### Changed
