@@ -6,6 +6,12 @@ All notable changes to `docs-scribe` are written here. The format follows
 version may break the published surface, and a patch never does. Dates are the publication dates on
 the npm registry (UTC).
 
+## [0.13.5] - 2026-12-17
+
+### Changed
+
+- Requires `doc-ir` 0.8.0 (an `image` block may carry `align`).
+
 ## [0.13.4] - 2026-12-15
 
 ### Changed
