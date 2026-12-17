@@ -6,6 +6,10 @@ All notable changes to `docs-scribe` are written here. The format follows
 version may break the published surface, and a patch never does. Dates are the publication dates on
 the npm registry (UTC).
 
+## [0.13.6] - 2026-12-17
+
+- doc-ir 0.9.0 (cards sur un bloc table).
+
 ## [0.13.5] - 2026-12-17
 
 ### Changed
